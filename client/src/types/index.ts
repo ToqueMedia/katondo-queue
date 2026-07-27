@@ -3,6 +3,7 @@
 export type UserRole = 'root' | 'admin' | 'admin_manager' | 'reception' | 'management' | 'display' | 'dispenser';
 export type TicketStatus = 'waiting' | 'called' | 'in_service' | 'completed' | 'cancelled' | 'no_show';
 export type TicketFormat = 'numeric' | 'alphanumeric' | 'custom';
+export type DisplayGroup = 'main' | 'others';
 export type AdContentType = 'image' | 'video' | 'text' | 'html';
 
 export interface UserRow {
@@ -41,6 +42,7 @@ export interface ServiceRow {
   ticketPrefix: string | null;
   ticketDigitCount: number;
   isPriority: boolean;
+  displayGroup: DisplayGroup;
   active: boolean;
   createdAt: string;
   updatedAt: string;

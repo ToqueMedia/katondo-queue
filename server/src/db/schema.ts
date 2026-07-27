@@ -43,6 +43,8 @@ export type NewArea = typeof areas.$inferInsert;
 // Service — services within an area (e.g., "Consulta Geral")
 // ──────────────────────────────────────────────
 export const ticketFormatEnum = mysqlEnum('ticket_format', ['numeric', 'alphanumeric', 'custom']);
+// Where the service appears on the dispenser: main screen or the "Outros" group
+export const displayGroupEnum = mysqlEnum('display_group', ['main', 'others']);
 
 export const services = mysqlTable('services', {
   id: int('id').primaryKey().autoincrement(),
@@ -52,6 +54,7 @@ export const services = mysqlTable('services', {
   ticketPrefix: varchar('ticket_prefix', { length: 10 }),
   ticketDigitCount: int('ticket_digit_count').notNull().default(3),
   isPriority: boolean('is_priority').notNull().default(false),
+  displayGroup: displayGroupEnum.notNull().default('main'),
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),

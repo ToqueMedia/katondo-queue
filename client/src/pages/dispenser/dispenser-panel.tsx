@@ -1,7 +1,8 @@
 // Dispensador — touch UI for emitting tickets (senhas)
 // Patients pick a service and receive a ticket number. Services render in a
-// 2-column grid; when they exceed the screen the overflow collapses under an
-// "Outros" button that opens a dialog with the remaining services.
+// 2-column grid. The admin chooses which services live on the main screen and
+// which go under the "Outros" button (displayGroup); main-screen services that
+// exceed the screen also collapse under "Outros".
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -94,9 +95,15 @@ export default function DispenserPanel() {
   const sorted = [...services].sort(
     (a, b) => Number(b.isPriority) - Number(a.isPriority),
   );
-  const overflow = sorted.length > MAX_TILES;
-  const primaryServices = overflow ? sorted.slice(0, MAX_TILES - 1) : sorted;
-  const otherServices = overflow ? sorted.slice(MAX_TILES - 1) : [];
+  // Admin decides the grouping: services marked 'others' always live under the
+  // "Outros" button; main-screen services still overflow into it when they
+  // exceed the available tiles.
+  const mainServices = sorted.filter((s) => s.displayGroup !== 'others');
+  const groupedOthers = sorted.filter((s) => s.displayGroup === 'others');
+  const showOthersTile = groupedOthers.length > 0 || mainServices.length > MAX_TILES;
+  const tileLimit = showOthersTile ? MAX_TILES - 1 : MAX_TILES;
+  const primaryServices = mainServices.slice(0, tileLimit);
+  const otherServices = [...mainServices.slice(tileLimit), ...groupedOthers];
 
   const ServiceTile = ({ service, compact }: { service: ServiceRow; compact?: boolean }) => (
     <Button
@@ -212,7 +219,7 @@ export default function DispenserPanel() {
               {primaryServices.map((service) => (
                 <ServiceTile key={service.id} service={service} />
               ))}
-              {overflow && (
+              {showOthersTile && (
                 <Button
                   onClick={() => setOthersOpen(true)}
                   h="120px"

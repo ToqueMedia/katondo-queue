@@ -16,6 +16,7 @@ const createSchema = z.object({
   ticketPrefix: z.string().nullish().transform((val) => val ?? undefined),
   ticketDigitCount: z.number().int().default(3),
   isPriority: z.boolean().default(false),
+  displayGroup: z.enum(['main', 'others']).default('main'),
 });
 
 const updateSchema = z.object({
@@ -25,6 +26,7 @@ const updateSchema = z.object({
   ticketDigitCount: z.number().int().optional(),
   active: z.boolean().optional(),
   isPriority: z.boolean().optional(),
+  displayGroup: z.enum(['main', 'others']).optional(),
 });
 
 router.use(authMiddleware);
@@ -45,7 +47,7 @@ router.post('/', requireRole('admin', 'admin_manager', 'management'), async (req
   try {
     const data = createSchema.parse(req.body);
     const result = await serviceService.createService(
-      data.name, data.areaId, data.ticketFormat, data.ticketPrefix, data.ticketDigitCount, data.isPriority,
+      data.name, data.areaId, data.ticketFormat, data.ticketPrefix, data.ticketDigitCount, data.isPriority, data.displayGroup,
     );
     res.status(201).json(result);
   } catch (error) {

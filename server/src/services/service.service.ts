@@ -14,6 +14,7 @@ export async function createService(
   ticketPrefix?: string,
   ticketDigitCount = 3,
   isPriority = false,
+  displayGroup: 'main' | 'others' = 'main',
 ) {
   const existing = await db.query.services.findFirst({
     where: eq(services.name, name),
@@ -34,6 +35,7 @@ export async function createService(
     ticketPrefix: ticketPrefix || undefined,
     ticketDigitCount,
     isPriority,
+    displayGroup,
   });
 
   const created = await db.query.services.findFirst({
@@ -76,6 +78,7 @@ export async function updateService(
     ticketDigitCount?: number;
     active?: boolean;
     isPriority?: boolean;
+    displayGroup?: 'main' | 'others';
   },
 ) {
   await getServiceById(id);

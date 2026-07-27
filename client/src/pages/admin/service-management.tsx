@@ -9,12 +9,17 @@ import { listServices, createService, updateService, deleteService } from '../..
 import { listAreas } from '../../api/areas';
 import { useNotificationStore } from '../../store/notification-store';
 import { AdminPageHeader, AdminTableCard } from '../../components/admin/admin-page';
-import type { ServiceRow, AreaRow, TicketFormat } from '../../types';
+import type { ServiceRow, AreaRow, TicketFormat, DisplayGroup } from '../../types';
 
 const FORMATS: { value: TicketFormat; label: string }[] = [
   { value: 'numeric', label: 'Numérico (001, 002)' },
   { value: 'alphanumeric', label: 'Alfanumérico (A001, A002)' },
   { value: 'custom', label: 'Personalizado (CONS001)' },
+];
+
+const DISPLAY_GROUPS: { value: DisplayGroup; label: string }[] = [
+  { value: 'main', label: 'Tela principal' },
+  { value: 'others', label: 'Grupo "Outros"' },
 ];
 
 export default function ServiceManagement() {
@@ -24,7 +29,7 @@ export default function ServiceManagement() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceRow | null>(null);
-  const [form, setForm] = useState({ name: '', areaId: '', ticketFormat: 'numeric' as TicketFormat, ticketPrefix: '', ticketDigitCount: '3', isPriority: false });
+  const [form, setForm] = useState({ name: '', areaId: '', ticketFormat: 'numeric' as TicketFormat, ticketPrefix: '', ticketDigitCount: '3', isPriority: false, displayGroup: 'main' as DisplayGroup });
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ServiceRow | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -46,9 +51,9 @@ export default function ServiceManagement() {
   const handleCreate = async () => {
     setSaving(true);
     try {
-      await createService(form.name, parseInt(form.areaId), form.ticketFormat, form.ticketPrefix || undefined, parseInt(form.ticketDigitCount), form.isPriority);
+      await createService(form.name, parseInt(form.areaId), form.ticketFormat, form.ticketPrefix || undefined, parseInt(form.ticketDigitCount), form.isPriority, form.displayGroup);
       notify.addNotification({ type: 'success', title: 'Serviço criado' });
-      setCreateOpen(false); setForm({ name: '', areaId: '', ticketFormat: 'numeric', ticketPrefix: '', ticketDigitCount: '3', isPriority: false }); loadData();
+      setCreateOpen(false); setForm({ name: '', areaId: '', ticketFormat: 'numeric', ticketPrefix: '', ticketDigitCount: '3', isPriority: false, displayGroup: 'main' }); loadData();
     } catch (err: any) {
       notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro ao criar' });
     } finally { setSaving(false); }
@@ -58,7 +63,7 @@ export default function ServiceManagement() {
     if (!editing) return;
     setSaving(true);
     try {
-      await updateService(editing.id, { name: form.name, ticketFormat: form.ticketFormat, ticketPrefix: form.ticketPrefix, ticketDigitCount: parseInt(form.ticketDigitCount), isPriority: form.isPriority });
+      await updateService(editing.id, { name: form.name, ticketFormat: form.ticketFormat, ticketPrefix: form.ticketPrefix, ticketDigitCount: parseInt(form.ticketDigitCount), isPriority: form.isPriority, displayGroup: form.displayGroup });
       notify.addNotification({ type: 'success', title: 'Serviço actualizado' });
       setEditOpen(false); setEditing(null); loadData();
     } catch (err: any) {
@@ -94,7 +99,7 @@ export default function ServiceManagement() {
 
   const openEdit = (svc: ServiceRow) => {
     setEditing(svc);
-    setForm({ name: svc.name, areaId: String(svc.areaId), ticketFormat: svc.ticketFormat, ticketPrefix: svc.ticketPrefix || '', ticketDigitCount: String(svc.ticketDigitCount), isPriority: svc.isPriority || false });
+    setForm({ name: svc.name, areaId: String(svc.areaId), ticketFormat: svc.ticketFormat, ticketPrefix: svc.ticketPrefix || '', ticketDigitCount: String(svc.ticketDigitCount), isPriority: svc.isPriority || false, displayGroup: svc.displayGroup || 'main' });
     setEditOpen(true);
   };
 
@@ -105,7 +110,7 @@ export default function ServiceManagement() {
       <AdminPageHeader
         title="Serviços"
         description="Configure serviços, formatos de senha, prioridade e disponibilidade por área."
-        action={<Button colorPalette="teal" onClick={() => { setForm({ name: '', areaId: '', ticketFormat: 'numeric', ticketPrefix: '', ticketDigitCount: '3', isPriority: false }); setCreateOpen(true); }}>+ Serviço</Button>}
+        action={<Button colorPalette="teal" onClick={() => { setForm({ name: '', areaId: '', ticketFormat: 'numeric', ticketPrefix: '', ticketDigitCount: '3', isPriority: false, displayGroup: 'main' }); setCreateOpen(true); }}>+ Serviço</Button>}
       />
 
       {loading ? <Text>Carregando...</Text> : services.length === 0 ? (
@@ -118,6 +123,7 @@ export default function ServiceManagement() {
               <Table.ColumnHeader>Nome</Table.ColumnHeader>
               <Table.ColumnHeader>Área</Table.ColumnHeader>
               <Table.ColumnHeader>Formato</Table.ColumnHeader>
+              <Table.ColumnHeader>Dispensador</Table.ColumnHeader>
               <Table.ColumnHeader>Estado</Table.ColumnHeader>
               <Table.ColumnHeader textAlign="right">Acções</Table.ColumnHeader>
             </Table.Row>
@@ -135,6 +141,11 @@ export default function ServiceManagement() {
                 </Table.Cell>
                 <Table.Cell>{areaName(s.areaId)}</Table.Cell>
                 <Table.Cell>{s.ticketFormat} {s.ticketPrefix ? `(${s.ticketPrefix})` : ''}</Table.Cell>
+                <Table.Cell>
+                  <Badge colorPalette={s.displayGroup === 'others' ? 'gray' : 'blue'}>
+                    {s.displayGroup === 'others' ? 'Grupo "Outros"' : 'Tela principal'}
+                  </Badge>
+                </Table.Cell>
                 <Table.Cell><Badge colorPalette={s.active ? 'green' : 'red'}>{s.active ? 'Activo' : 'Inactivo'}</Badge></Table.Cell>
                 <Table.Cell>
                   <Flex gap={1} justify="flex-end" wrap="wrap">
@@ -184,6 +195,14 @@ export default function ServiceManagement() {
                       <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>Prefixo</Field.Label><Input value={form.ticketPrefix} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, ticketPrefix: e.target.value }))} placeholder="Ex: CONS, A" /></Field.Root>
                     )}
                     <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>Dígitos</Field.Label><Input value={form.ticketDigitCount} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, ticketDigitCount: e.target.value }))} /></Field.Root>
+                    <Field.Root>
+                      <Field.Label fontSize="sm" fontWeight="500" mb={1}>Apresentação no Dispensador</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field value={form.displayGroup} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, displayGroup: e.target.value as DisplayGroup }))}>
+                          {DISPLAY_GROUPS.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
+                        </NativeSelect.Field>
+                      </NativeSelect.Root>
+                    </Field.Root>
                     <Flex gap={2} align="center" width="100%" pt={2}>
                       <input
                         type="checkbox"
@@ -241,6 +260,14 @@ export default function ServiceManagement() {
                       <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>Prefixo</Field.Label><Input value={form.ticketPrefix} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, ticketPrefix: e.target.value }))} /></Field.Root>
                     )}
                     <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>Dígitos</Field.Label><Input value={form.ticketDigitCount} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, ticketDigitCount: e.target.value }))} /></Field.Root>
+                    <Field.Root>
+                      <Field.Label fontSize="sm" fontWeight="500" mb={1}>Apresentação no Dispensador</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field value={form.displayGroup} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, displayGroup: e.target.value as DisplayGroup }))}>
+                          {DISPLAY_GROUPS.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
+                        </NativeSelect.Field>
+                      </NativeSelect.Root>
+                    </Field.Root>
                     <Flex gap={2} align="center" width="100%" pt={2}>
                       <input
                         type="checkbox"

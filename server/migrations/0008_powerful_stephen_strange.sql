@@ -1,0 +1,2 @@
+ALTER TABLE `users` MODIFY COLUMN `role` enum('root','admin','admin_manager','reception','management','display','dispenser') NOT NULL;--> statement-breakpoint
+ALTER TABLE `services` ADD `display_group` enum('main','others') DEFAULT 'main' NOT NULL;

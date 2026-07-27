@@ -1,7 +1,7 @@
 // Services API calls
 
 import apiClient from './client';
-import type { ServiceRow, TicketFormat } from '../types/index';
+import type { ServiceRow, TicketFormat, DisplayGroup } from '../types/index';
 
 export async function getServices(areaId?: number): Promise<ServiceRow[]> {
   const { data } = await apiClient.get<ServiceRow[]>('/services', {
@@ -20,6 +20,7 @@ export async function createService(
   ticketPrefix?: string,
   ticketDigitCount?: number,
   isPriority?: boolean,
+  displayGroup?: DisplayGroup,
 ): Promise<ServiceRow> {
   const { data } = await apiClient.post<ServiceRow>('/services', {
     name,
@@ -28,6 +29,7 @@ export async function createService(
     ticketPrefix: ticketPrefix || null,
     ticketDigitCount: ticketDigitCount ?? 3,
     isPriority: isPriority ?? false,
+    displayGroup: displayGroup ?? 'main',
   });
   return data;
 }
