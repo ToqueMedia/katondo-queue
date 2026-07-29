@@ -18,7 +18,7 @@ export default function DisplayManagement() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<DisplayConfigRow | null>(null);
-  const [form, setForm] = useState({ name: '', areaId: '', username: '', password: '' });
+  const [form, setForm] = useState({ name: '', areaId: '', username: '', password: '', contentMode: 'ads' as 'ads' | 'tv', tvStreamUrl: '' });
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DisplayConfigRow | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -44,10 +44,12 @@ export default function DisplayManagement() {
         name: form.name,
         areaId: parseInt(form.areaId),
         username: form.username,
-        password: form.password
+        password: form.password,
+        contentMode: form.contentMode,
+        tvStreamUrl: form.tvStreamUrl || undefined,
       });
       notify.addNotification({ type: 'success', title: 'Display criado' });
-      setCreateOpen(false); setForm({ name: '', areaId: '', username: '', password: '' }); loadData();
+      setCreateOpen(false); setForm({ name: '', areaId: '', username: '', password: '', contentMode: 'ads', tvStreamUrl: '' }); loadData();
     } catch (err: any) {
       notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro ao criar' });
     } finally { setSaving(false); }
@@ -55,7 +57,7 @@ export default function DisplayManagement() {
 
   const openEdit = (d: DisplayConfigRow) => {
     setEditing(d);
-    setForm({ name: d.name, areaId: String(d.areaId), username: '', password: '' });
+    setForm({ name: d.name, areaId: String(d.areaId), username: '', password: '', contentMode: d.contentMode, tvStreamUrl: d.tvStreamUrl || '' });
     setEditOpen(true);
   };
 
@@ -66,6 +68,8 @@ export default function DisplayManagement() {
       const payload: any = {
         name: form.name,
         areaId: parseInt(form.areaId),
+        contentMode: form.contentMode,
+        tvStreamUrl: form.tvStreamUrl || null,
       };
       if (form.password) {
         payload.password = form.password;
@@ -111,7 +115,7 @@ export default function DisplayManagement() {
       <AdminPageHeader
         title="Displays"
         description="Controle os ecrãs que mostram chamadas, filas e media por área."
-        action={<Button colorPalette="teal" onClick={() => { setForm({ name: '', areaId: '', username: '', password: '' }); setCreateOpen(true); }}>+ Display</Button>}
+        action={<Button colorPalette="teal" onClick={() => { setForm({ name: '', areaId: '', username: '', password: '', contentMode: 'ads', tvStreamUrl: '' }); setCreateOpen(true); }}>+ Display</Button>}
       />
 
       {loading ? <Text>Carregando...</Text> : displays.length === 0 ? (
@@ -124,6 +128,7 @@ export default function DisplayManagement() {
               <Table.ColumnHeader>Nome</Table.ColumnHeader>
               <Table.ColumnHeader>Utilizador</Table.ColumnHeader>
               <Table.ColumnHeader>Área</Table.ColumnHeader>
+              <Table.ColumnHeader>Conteúdo</Table.ColumnHeader>
               <Table.ColumnHeader>Estado</Table.ColumnHeader>
               <Table.ColumnHeader textAlign="right">Acções</Table.ColumnHeader>
             </Table.Row>
@@ -134,6 +139,7 @@ export default function DisplayManagement() {
                 <Table.Cell fontWeight="medium">{d.name}</Table.Cell>
                 <Table.Cell color="gray.600" fontSize="sm">{d.username}</Table.Cell>
                 <Table.Cell>{areaName(d.areaId)}</Table.Cell>
+                <Table.Cell><Badge colorPalette={d.contentMode === 'tv' ? 'blue' : 'green'} variant="subtle">{d.contentMode === 'tv' ? 'TV Streaming' : 'Anúncios'}</Badge></Table.Cell>
                 <Table.Cell><Badge colorPalette={d.active ? 'green' : 'red'}>{d.active ? 'Activo' : 'Inactivo'}</Badge></Table.Cell>
                 <Table.Cell>
                   <Flex gap={1} justify="flex-end" wrap="wrap">
@@ -172,6 +178,18 @@ export default function DisplayManagement() {
                     </Field.Root>
                     <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>Nome de Utilizador</Field.Label><Input value={form.username} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, username: e.target.value }))} placeholder="Ex: display_recepcao" /></Field.Root>
                     <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>Senha</Field.Label><Input type="password" value={form.password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Mínimo 6 caracteres" /></Field.Root>
+                    <Field.Root>
+                      <Field.Label fontSize="sm" fontWeight="500" mb={1}>Conteúdo do Display</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field value={form.contentMode} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, contentMode: e.target.value as 'ads' | 'tv' }))}>
+                          <option value="ads">Vídeos de Publicidade</option>
+                          <option value="tv">Transmissão de TV (HLS)</option>
+                        </NativeSelect.Field>
+                      </NativeSelect.Root>
+                    </Field.Root>
+                    {form.contentMode === 'tv' && (
+                      <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>URL do Stream HLS</Field.Label><Input value={form.tvStreamUrl} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, tvStreamUrl: e.target.value }))} placeholder="https://exemplo.com/stream.m3u8" /></Field.Root>
+                    )}
                   </VStack>
                 </Dialog.Body>
                 <Dialog.Footer pt={3} borderTop="1px solid" borderColor="blackAlpha.100" display="flex" justifyContent="end" gap={3}>
@@ -207,6 +225,18 @@ export default function DisplayManagement() {
                       </NativeSelect.Root>
                     </Field.Root>
                     <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>Nova Senha (opcional)</Field.Label><Input type="password" value={form.password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Deixe em branco para manter a actual" /></Field.Root>
+                    <Field.Root>
+                      <Field.Label fontSize="sm" fontWeight="500" mb={1}>Conteúdo do Display</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field value={form.contentMode} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, contentMode: e.target.value as 'ads' | 'tv' }))}>
+                          <option value="ads">Vídeos de Publicidade</option>
+                          <option value="tv">Transmissão de TV (HLS)</option>
+                        </NativeSelect.Field>
+                      </NativeSelect.Root>
+                    </Field.Root>
+                    {form.contentMode === 'tv' && (
+                      <Field.Root><Field.Label fontSize="sm" fontWeight="500" mb={1}>URL do Stream HLS</Field.Label><Input value={form.tvStreamUrl} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, tvStreamUrl: e.target.value }))} placeholder="https://exemplo.com/stream.m3u8" /></Field.Root>
+                    )}
                   </VStack>
                 </Dialog.Body>
                 <Dialog.Footer pt={3} borderTop="1px solid" borderColor="blackAlpha.100" display="flex" justifyContent="end" gap={3}>

@@ -33,7 +33,11 @@ data class DisplayState(
     val advertisements: List<Advertisement> = emptyList(),
     val currentAdIndex: Int = 0,
     val voiceConfig: VoiceConfig? = null,
-    val currentTime: String = ""
+    val currentTime: String = "",
+    // Configuração de conteúdo do display: "ads" (publicidade) ou "tv" (transmissão HLS)
+    val displayId: Int? = null,
+    val contentMode: String = "ads",
+    val tvStreamUrl: String? = null
 )
 
 class DisplayViewModel(application: Application) : AndroidViewModel(application) {
@@ -75,6 +79,7 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
                 connectSocket(baseUrl, response.token, response.user.areaId ?: 0)
 
                 // Load initial data
+                loadDisplayConfig()
                 loadAdvertisements()
                 loadVoiceConfig()
                 loadInitialTickets()
@@ -180,6 +185,15 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
 
+            onDisplayConfigUpdated = { displayId ->
+                // Só recarrega se for este display (ou se ainda não soubermos o id)
+                val myId = _state.value.displayId
+                if (myId == null || displayId == -1 || displayId == myId) {
+                    Log.i(TAG, "Socket event 'display:config-updated' received! Reloading display config...")
+                    loadDisplayConfig()
+                }
+            }
+
             connect()
         }
     }
@@ -207,6 +221,27 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
                 }
                 ?.onFailure { error ->
                     Log.e(TAG, "Failed to load advertisements", error)
+                }
+        }
+    }
+
+    private fun loadDisplayConfig() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            apiClient?.getMyDisplayConfig(token ?: "")
+                ?.onSuccess { config ->
+                    // URLs relativas são resolvidas contra o servidor (streams internos)
+                    val streamUrl = config.tvStreamUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                        if (url.startsWith("/")) (serverBaseUrl ?: "") + url else url
+                    }
+                    Log.i(TAG, "Display config loaded: mode=${config.contentMode}, stream=$streamUrl")
+                    _state.value = _state.value.copy(
+                        displayId = config.displayId,
+                        contentMode = config.contentMode,
+                        tvStreamUrl = streamUrl
+                    )
+                }
+                ?.onFailure { error ->
+                    Log.e(TAG, "Failed to load display config, falling back to ads mode", error)
                 }
         }
     }

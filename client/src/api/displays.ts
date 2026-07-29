@@ -10,7 +10,7 @@ export async function getDisplays(): Promise<DisplayConfigRow[]> {
 
 export const listDisplays = getDisplays;
 
-export async function createDisplay(data: { name: string; areaId: number; username: string; password: string }): Promise<DisplayConfigRow> {
+export async function createDisplay(data: { name: string; areaId: number; username: string; password: string; contentMode?: 'ads' | 'tv'; tvStreamUrl?: string }): Promise<DisplayConfigRow> {
   const response = await apiClient.post<DisplayConfigRow>('/displays', data);
   return response.data;
 }

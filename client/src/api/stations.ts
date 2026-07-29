@@ -12,8 +12,8 @@ export async function getStations(areaId?: number): Promise<StationRow[]> {
 
 export const listStations = getStations;
 
-export async function createStation(name: string, areaId: number, receptionUserId?: number, description?: string): Promise<StationRow> {
-  const { data } = await apiClient.post<StationRow>('/stations', { name, areaId, receptionUserId, description });
+export async function createStation(name: string, areaId: number, receptionUserId?: number, description?: string, maxRecalls?: number): Promise<StationRow> {
+  const { data } = await apiClient.post<StationRow>('/stations', { name, areaId, receptionUserId, description, maxRecalls });
   return data;
 }
 

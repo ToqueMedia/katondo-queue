@@ -1,6 +1,7 @@
 package ao.katondo.display.network
 
 import ao.katondo.display.model.Advertisement
+import ao.katondo.display.model.DisplayConfig
 import ao.katondo.display.model.LoginRequest
 import ao.katondo.display.model.LoginResponse
 import ao.katondo.display.model.VoiceConfig
@@ -31,6 +32,11 @@ interface KatondoApi {
         @Header("Authorization") auth: String,
         @Query("areaId") areaId: Int? = null
     ): List<Advertisement>
+
+    @GET("api/displays/my-config")
+    suspend fun getMyDisplayConfig(
+        @Header("Authorization") auth: String
+    ): DisplayConfig
 
     @GET("api/voice-config/{areaId}")
     suspend fun getVoiceConfig(
@@ -101,6 +107,15 @@ class ApiClient(private val baseUrl: String) {
     suspend fun getAdvertisements(token: String, areaId: Int?): Result<List<Advertisement>> {
         return try {
             val response = api.getAdvertisements("Bearer $token", areaId)
+            Result.success(response)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getMyDisplayConfig(token: String): Result<DisplayConfig> {
+        return try {
+            val response = api.getMyDisplayConfig("Bearer $token")
             Result.success(response)
         } catch (e: Exception) {
             Result.failure(e)

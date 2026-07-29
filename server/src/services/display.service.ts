@@ -7,7 +7,14 @@ import { hashPassword } from './auth.service.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 
-export async function createDisplay(name: string, areaId: number, username: string, password: string) {
+export async function createDisplay(
+  name: string,
+  areaId: number,
+  username: string,
+  password: string,
+  contentMode: 'ads' | 'tv' = 'ads',
+  tvStreamUrl?: string,
+) {
   const existingUser = await db.query.users.findFirst({
     where: eq(users.username, username),
   });
@@ -35,6 +42,8 @@ export async function createDisplay(name: string, areaId: number, username: stri
     name,
     areaId,
     userId: user!.id,
+    contentMode,
+    tvStreamUrl: tvStreamUrl || null,
   });
 
   const created = await db.query.displayConfigs.findFirst({
@@ -85,9 +94,17 @@ export async function getDisplayById(id: number) {
   };
 }
 
+export async function getDisplayByUserId(userId: number) {
+  const display = await db.query.displayConfigs.findFirst({
+    where: eq(displayConfigs.userId, userId),
+  });
+
+  return display ?? null;
+}
+
 export async function updateDisplay(
   id: number,
-  updates: { name?: string; areaId?: number; active?: boolean; password?: string },
+  updates: { name?: string; areaId?: number; active?: boolean; password?: string; contentMode?: 'ads' | 'tv'; tvStreamUrl?: string | null },
 ) {
   const display = await getDisplayById(id);
   const { password, ...directUpdates } = updates;

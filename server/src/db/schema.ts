@@ -73,6 +73,7 @@ export const stations = mysqlTable('stations', {
   areaId: int('area_id').notNull(),
   receptionUserId: int('reception_user_id'),
   active: boolean('active').notNull().default(true),
+  maxRecalls: int('max_recalls').notNull().default(2),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
@@ -88,6 +89,8 @@ export const displayConfigs = mysqlTable('display_configs', {
   areaId: int('area_id').notNull(),
   userId: int('user_id').notNull(),
   active: boolean('active').notNull().default(true),
+  contentMode: varchar('content_mode', { length: 10 }).notNull().default('ads'),
+  tvStreamUrl: varchar('tv_stream_url', { length: 500 }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 

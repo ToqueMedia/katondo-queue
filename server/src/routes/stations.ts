@@ -15,6 +15,7 @@ const createSchema = z.object({
   description: z.string().optional(),
   areaId: z.number().int(),
   receptionUserId: z.number().int().optional(),
+  maxRecalls: z.number().int().min(1).max(10).optional(),
 });
 
 const updateSchema = z.object({
@@ -22,6 +23,7 @@ const updateSchema = z.object({
   description: z.string().nullable().optional(),
   receptionUserId: z.number().int().nullable().optional(),
   serviceIds: z.array(z.number().int()).optional(),
+  maxRecalls: z.number().int().min(1).max(10).optional(),
 });
 
 router.use(authMiddleware);
@@ -41,7 +43,7 @@ router.get('/', requireRole('admin', 'admin_manager', 'management', 'reception')
 router.post('/', requireRole('admin', 'admin_manager'), async (req, res) => {
   try {
     const data = createSchema.parse(req.body);
-    const result = await stationService.createStation(data.name, data.areaId, data.receptionUserId, data.description);
+    const result = await stationService.createStation(data.name, data.areaId, data.receptionUserId, data.description, data.maxRecalls);
     res.status(201).json(result);
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: 'Validation failed', details: error.errors });

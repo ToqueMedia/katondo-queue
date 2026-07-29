@@ -28,7 +28,8 @@ export default function StationManagement() {
     areaId: string;
     receptionUserId: string;
     serviceIds: number[];
-  }>({ name: '', description: '', areaId: '', receptionUserId: '', serviceIds: [] });
+    maxRecalls: string;
+  }>({ name: '', description: '', areaId: '', receptionUserId: '', serviceIds: [], maxRecalls: '2' });
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<StationRow | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -52,9 +53,9 @@ export default function StationManagement() {
   const handleCreate = async () => {
     setSaving(true);
     try {
-      await createStation(form.name, parseInt(form.areaId), form.receptionUserId ? parseInt(form.receptionUserId) : undefined, form.description || undefined);
+      await createStation(form.name, parseInt(form.areaId), form.receptionUserId ? parseInt(form.receptionUserId) : undefined, form.description || undefined, parseInt(form.maxRecalls));
       notify.addNotification({ type: 'success', title: 'Estação criada' });
-      setCreateOpen(false); setForm({ name: '', description: '', areaId: '', receptionUserId: '', serviceIds: [] }); loadData();
+      setCreateOpen(false); setForm({ name: '', description: '', areaId: '', receptionUserId: '', serviceIds: [], maxRecalls: '2' }); loadData();
     } catch (err: any) {
       notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro ao criar' });
     } finally { setSaving(false); }
@@ -69,6 +70,7 @@ export default function StationManagement() {
         description: form.description || null,
         receptionUserId: form.receptionUserId ? parseInt(form.receptionUserId) : null,
         serviceIds: form.serviceIds,
+        maxRecalls: parseInt(form.maxRecalls),
       });
       notify.addNotification({ type: 'success', title: 'Estação actualizada' });
       setEditOpen(false); setEditing(null); loadData();
@@ -106,6 +108,7 @@ export default function StationManagement() {
       areaId: String(st.areaId),
       receptionUserId: st.receptionUserId ? String(st.receptionUserId) : '',
       serviceIds: st.serviceIds || [],
+      maxRecalls: String(st.maxRecalls ?? 2),
     });
     setEditOpen(true);
   };
@@ -118,7 +121,7 @@ export default function StationManagement() {
       <AdminPageHeader
         title="Estações"
         description="Administre balcões, recepcionistas e serviços disponíveis em cada estação."
-        action={<Button colorPalette="teal" onClick={() => { setForm({ name: '', description: '', areaId: '', receptionUserId: '', serviceIds: [] }); setCreateOpen(true); }}>+ Estação</Button>}
+        action={<Button colorPalette="teal" onClick={() => { setForm({ name: '', description: '', areaId: '', receptionUserId: '', serviceIds: [], maxRecalls: '2' }); setCreateOpen(true); }}>+ Estação</Button>}
       />
 
       {loading ? <Text>Carregando...</Text> : stations.length === 0 ? (
@@ -132,6 +135,7 @@ export default function StationManagement() {
               <Table.ColumnHeader>Nome da Estação</Table.ColumnHeader>
               <Table.ColumnHeader>Área</Table.ColumnHeader>
               <Table.ColumnHeader>Recepcionista</Table.ColumnHeader>
+              <Table.ColumnHeader>Chamadas Máx.</Table.ColumnHeader>
               <Table.ColumnHeader>Serviços</Table.ColumnHeader>
               <Table.ColumnHeader textAlign="right">Acções</Table.ColumnHeader>
             </Table.Row>
@@ -143,6 +147,7 @@ export default function StationManagement() {
                 <Table.Cell color="gray.600" fontSize="sm">{st.description || '—'}</Table.Cell>
                 <Table.Cell>{areaName(st.areaId)}</Table.Cell>
                 <Table.Cell>{receptionistName(st.receptionUserId)}</Table.Cell>
+                <Table.Cell><Badge colorPalette="blue" variant="subtle">{st.maxRecalls ?? 2}x</Badge></Table.Cell>
                 <Table.Cell>
                   <Badge colorPalette="teal">
                     {st.serviceIds?.length || 0} serviço(s)
@@ -192,6 +197,15 @@ export default function StationManagement() {
                         </NativeSelect.Field>
                       </NativeSelect.Root>
                     </Field.Root>
+                    <Field.Root>
+                      <Field.Label fontSize="sm" fontWeight="500" mb={1}>Chamadas máximas da mesma senha</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field value={form.maxRecalls} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, maxRecalls: e.target.value }))}>
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={String(n)}>{n}x</option>)}
+                        </NativeSelect.Field>
+                      </NativeSelect.Root>
+                      <Field.HelperText fontSize="xs" color="gray.500">Número de vezes que o operador pode chamar a mesma senha antes de descartar.</Field.HelperText>
+                    </Field.Root>
                   </VStack>
                 </Dialog.Body>
                 <Dialog.Footer pt={3} borderTop="1px solid" borderColor="blackAlpha.100" display="flex" justifyContent="end" gap={3}>
@@ -225,6 +239,16 @@ export default function StationManagement() {
                           {receptionists.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
                         </NativeSelect.Field>
                       </NativeSelect.Root>
+                    </Field.Root>
+
+                    <Field.Root>
+                      <Field.Label fontSize="sm" fontWeight="500" mb={1}>Chamadas máximas da mesma senha</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field value={form.maxRecalls} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, maxRecalls: e.target.value }))}>
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={String(n)}>{n}x</option>)}
+                        </NativeSelect.Field>
+                      </NativeSelect.Root>
+                      <Field.HelperText fontSize="xs" color="gray.500">Número de vezes que o operador pode chamar a mesma senha antes de descartar.</Field.HelperText>
                     </Field.Root>
 
                     <Field.Root>

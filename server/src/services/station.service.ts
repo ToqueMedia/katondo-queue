@@ -6,7 +6,7 @@ import { stations, services, stationServices } from '../db/schema.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 
-export async function createStation(name: string, areaId: number, receptionUserId?: number, description?: string) {
+export async function createStation(name: string, areaId: number, receptionUserId?: number, description?: string, maxRecalls?: number) {
   if (receptionUserId) {
     const assigned = await db.query.stations.findFirst({
       where: eq(stations.receptionUserId, receptionUserId),
@@ -16,7 +16,7 @@ export async function createStation(name: string, areaId: number, receptionUserI
     }
   }
 
-  await db.insert(stations).values({ name, description, areaId, receptionUserId: receptionUserId || undefined });
+  await db.insert(stations).values({ name, description, areaId, receptionUserId: receptionUserId || undefined, maxRecalls: maxRecalls ?? 2 });
 
   const created = await db.query.stations.findFirst({
     where: eq(stations.name, name),
@@ -86,7 +86,7 @@ export async function getStationById(id: number) {
 
 export async function updateStation(
   id: number,
-  updates: { name?: string; description?: string | null; receptionUserId?: number | null; serviceIds?: number[] },
+  updates: { name?: string; description?: string | null; receptionUserId?: number | null; serviceIds?: number[]; maxRecalls?: number },
 ) {
   await getStationById(id);
 

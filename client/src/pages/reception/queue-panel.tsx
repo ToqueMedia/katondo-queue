@@ -32,7 +32,19 @@ export default function ReceptionQueue() {
   const [stations, setStations] = useState<StationRow[]>([]);
   const [selectedArea, setSelectedArea] = useState('');
   const [selectedStation, setSelectedStation] = useState('');
+  const [maxRecalls, setMaxRecalls] = useState(2);
   const [loadingSetup, setLoadingSetup] = useState(false);
+
+  // Limite de chamadas da mesma senha, configurado pelo admin nesta estação
+  useEffect(() => {
+    if (stationId === 0) return;
+    listStations()
+      .then(list => {
+        const station = list.find(s => s.id === stationId);
+        if (station) setMaxRecalls(station.maxRecalls ?? 2);
+      })
+      .catch(() => { /* mantém o valor por omissão */ });
+  }, [stationId]);
 
   useEffect(() => {
     if (areaId === 0 || stationId === 0) {
@@ -502,7 +514,7 @@ export default function ReceptionQueue() {
                       </Badge>
                       {current.status === 'called' && (
                         <Text fontSize="sm" color="ink.muted">
-                          Chamada {current.callCount || 0}/5
+                          Chamada {current.callCount || 0}/{maxRecalls}
                         </Text>
                       )}
                     </HStack>
@@ -520,7 +532,7 @@ export default function ReceptionQueue() {
                           >
                             Iniciar Atendimento
                           </Button>
-                          {(current.callCount || 0) < 5 && (
+                          {(current.callCount || 0) < maxRecalls && (
                             <Button
                               colorPalette="blue"
                               size="md"

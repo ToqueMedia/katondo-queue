@@ -98,12 +98,19 @@ fun DisplayScreen(
                 val mediaAds = remember(state.advertisements) {
                     state.advertisements.filter { it.contentType == "image" || it.contentType == "video" }
                 }
-                MediaColumn(
-                    advertisements = mediaAds,
-                    currentAdIndex = state.currentAdIndex,
-                    onAdEnded = onAdEnded,
-                    modifier = Modifier.weight(0.5f)
-                )
+                if (state.contentMode == "tv") {
+                    TvStreamColumn(
+                        streamUrl = state.tvStreamUrl,
+                        modifier = Modifier.weight(0.5f)
+                    )
+                } else {
+                    MediaColumn(
+                        advertisements = mediaAds,
+                        currentAdIndex = state.currentAdIndex,
+                        onAdEnded = onAdEnded,
+                        modifier = Modifier.weight(0.5f)
+                    )
+                }
 
                 // Right column - Current ticket and previous 2 calls
                 CurrentTicketColumn(
@@ -377,6 +384,114 @@ private fun MediaColumn(
         }
     }
 }
+
+@Composable
+private fun TvStreamColumn(
+    streamUrl: String?,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clipToBounds()
+            .background(Color.Black)
+            .padding(2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (streamUrl.isNullOrBlank()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(text = "📡", fontSize = 80.sp)
+                Text(
+                    text = "Transmissão não configurada",
+                    fontSize = 20.sp,
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+            }
+        } else {
+            LiveStreamPlayer(streamUrl = streamUrl)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun LiveStreamPlayer(streamUrl: String) {
+    val context = LocalContext.current
+    var exoPlayer by remember(streamUrl) { mutableStateOf<ExoPlayer?>(null) }
+    // Incrementado a cada falha para forçar nova tentativa de ligação ao servidor de streaming
+    var retryCount by remember(streamUrl) { mutableStateOf(0) }
+    var hasError by remember(streamUrl) { mutableStateOf(false) }
+
+    DisposableEffect(streamUrl, retryCount) {
+        val player = ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(Uri.parse(streamUrl)))
+            repeatMode = ExoPlayer.REPEAT_MODE_OFF
+            playWhenReady = true
+            prepare()
+        }
+
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == androidx.media3.common.Player.STATE_READY) {
+                    hasError = false
+                } else if (playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                    // A emissão terminou ou caiu — tenta religar
+                    hasError = true
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.e("LiveStreamPlayer", "Stream error for url: $streamUrl", error)
+                hasError = true
+            }
+        }
+
+        player.addListener(listener)
+        exoPlayer = player
+
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+
+    // Religa automaticamente após uma falha (servidor de streaming offline/instável)
+    LaunchedEffect(hasError, retryCount) {
+        if (hasError) {
+            kotlinx.coroutines.delay(RETRY_DELAY_MS)
+            retryCount += 1
+        }
+    }
+
+    exoPlayer?.let { player ->
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    this.player = player
+                    useController = false
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+                }
+            },
+            // Após uma religação o ExoPlayer é recriado — a view tem de apontar para a nova instância
+            update = { view -> view.player = player },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+
+    if (hasError) {
+        Text(
+            text = "A restabelecer a transmissão...",
+            fontSize = 18.sp,
+            color = Color.White.copy(alpha = 0.8f)
+        )
+    }
+}
+
+private const val RETRY_DELAY_MS = 5000L
 
 @OptIn(UnstableApi::class)
 @Composable

@@ -328,7 +328,7 @@ export async function markNoShow(ticketId: number, stationId: number, userId: nu
   return ticket;
 }
 
-// Recall ticket — called → called (increment callCount, max 2)
+// Recall ticket — called → called (increment callCount, limit from station.maxRecalls)
 export async function recallTicket(ticketId: number, stationId: number, userId: number) {
   const ticket = await db.query.tickets.findFirst({
     where: eq(tickets.id, ticketId),
@@ -344,8 +344,14 @@ export async function recallTicket(ticketId: number, stationId: number, userId: 
 
   assertTicketAssignedToOperator(ticket, stationId, userId);
 
-  if (ticket.callCount >= 2) {
-    throw new ValidationError('Limite de chamadas atingido (2). Descartar ou iniciar atendimento.');
+  const station = await db.query.stations.findFirst({
+    where: eq(stations.id, stationId),
+  });
+
+  const maxRecalls = station?.maxRecalls ?? 2;
+
+  if (ticket.callCount >= maxRecalls) {
+    throw new ValidationError(`Limite de chamadas atingido (${maxRecalls}). Descartar ou iniciar atendimento.`);
   }
 
   await db.update(tickets)

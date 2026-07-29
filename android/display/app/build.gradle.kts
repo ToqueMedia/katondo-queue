@@ -101,6 +101,7 @@ dependencies {
     
     // Video player
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
     
     // DataStore for preferences

@@ -12,7 +12,8 @@ This is a workspace-based queue management system for Clinica Katondo.
 
 ## Build, Test, and Development Commands
 
-- `npm run dev`: starts server and client together via workspaces.
+- `npm run dev`: applies pending migrations, seeds the root user, then starts server and client together via workspaces.
+- `npm run db:setup`: applies migrations and runs the seed (the step `dev` runs first).
 - `npm run dev:server`: runs the backend with `tsx watch`.
 - `npm run dev:client`: runs the Vite frontend on all interfaces.
 - `npm run build`: builds backend TypeScript and frontend Vite bundle.

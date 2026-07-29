@@ -4,7 +4,8 @@
   "private": true,
   "description": "Gestão de Filas — Clínica Katondo",
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev": "npm run db:setup && concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "db:setup": "npm run db:migrate && npm run seed",
     "dev:server": "npm run dev --workspace=server",
     "dev:client": "npm run dev --workspace=client",
     "build": "npm run build --workspace=server && npm run build --workspace=client",

@@ -67,6 +67,21 @@ data class Advertisement(
 )
 
 @Serializable
+data class DisplayConfig(
+    @SerialName("displayId")
+    val displayId: Int,
+    val name: String? = null,
+    @SerialName("areaId")
+    val areaId: Int? = null,
+    val active: Boolean = true,
+    // "ads" = vídeos de publicidade, "tv" = transmissão em tempo real (HLS)
+    @SerialName("contentMode")
+    val contentMode: String = "ads",
+    @SerialName("tvStreamUrl")
+    val tvStreamUrl: String? = null
+)
+
+@Serializable
 data class VoiceConfig(
     val id: Int,
     @SerialName("areaId")

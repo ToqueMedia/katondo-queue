@@ -56,6 +56,7 @@ export interface StationRow {
   receptionUserId: number | null;
   serviceIds: number[];
   active: boolean;
+  maxRecalls: number;
   createdAt: string;
 }
 
@@ -66,6 +67,8 @@ export interface DisplayConfigRow {
   areaId: number;
   userId: number;
   active: boolean;
+  contentMode: 'ads' | 'tv';
+  tvStreamUrl: string | null;
   createdAt: string;
 }
 

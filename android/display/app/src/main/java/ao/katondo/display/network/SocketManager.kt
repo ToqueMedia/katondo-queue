@@ -32,6 +32,7 @@ class SocketManager(
     var onTicketCancelled: ((Int) -> Unit)? = null
     var onQueueUpdated: ((Int, List<Ticket>) -> Unit)? = null
     var onAdsUpdated: (() -> Unit)? = null
+    var onDisplayConfigUpdated: ((Int) -> Unit)? = null
 
     fun connect() {
         try {
@@ -144,6 +145,17 @@ class SocketManager(
             socket?.on("ads:updated") {
                 Log.i(TAG, "Ads updated")
                 onAdsUpdated?.invoke()
+            }
+
+            socket?.on("display:config-updated") { args ->
+                try {
+                    val data = args.firstOrNull() as? JSONObject
+                    val displayId = data?.optInt("displayId", -1) ?: -1
+                    Log.i(TAG, "Display config updated for displayId=$displayId")
+                    onDisplayConfigUpdated?.invoke(displayId)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error parsing display:config-updated", e)
+                }
             }
 
             socket?.connect()
