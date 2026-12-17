@@ -1,16 +1,18 @@
 // Root — Admin Management page
 
 import { useState, useEffect } from 'react';
-import { Heading, Text, VStack, Button, Badge, Flex, Dialog, Card, Separator } from '@chakra-ui/react';
+import { Heading, Text, VStack, Button, Flex, HStack, Dialog, Card, Separator } from '@chakra-ui/react';
 import { Table } from '@chakra-ui/react';
 import { Field, Input } from '@chakra-ui/react';
-import { listUsers, createUser, deleteUser } from '../../api/users';
+import { listUsers, createUser, deleteUser, updateUser } from '../../api/users';
+import { StatusFilter, StatusEmpty, StatusBadge, StatusToggleButton, filterByStatus, countByStatus, type StatusFilterValue } from '../../components/admin/status-filter';
 import { getSettings, updateSetting } from '../../api/settings';
 import { useNotificationStore } from '../../store/notification-store';
 import type { UserRow } from '../../types';
 
 export default function AdminManagement() {
   const [admins, setAdmins] = useState<UserRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('active');
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [newUsername, setNewUsername] = useState('');
@@ -80,6 +82,16 @@ export default function AdminManagement() {
       notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro ao criar administrador' });
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleToggle = async (admin: UserRow) => {
+    try {
+      await updateUser(admin.id, { active: !admin.active });
+      notify.addNotification({ type: 'success', title: `Administrador ${admin.active ? 'desactivado' : 'reactivado'}` });
+      loadAdmins();
+    } catch (err: any) {
+      notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro ao actualizar' });
     }
   };
 
@@ -163,6 +175,11 @@ export default function AdminManagement() {
       ) : admins.length === 0 ? (
         <Text color="gray.500">Nenhum administrador criado — clique + para adicionar o primeiro administrador.</Text>
       ) : (
+        <VStack gap={3} align="stretch">
+          <StatusFilter value={statusFilter} onChange={setStatusFilter} counts={countByStatus(admins)} />
+          {filterByStatus(admins, statusFilter).length === 0 ? (
+            <StatusEmpty status={statusFilter} />
+          ) : (
         <Table.Root>
           <Table.Header>
             <Table.Row>
@@ -174,25 +191,28 @@ export default function AdminManagement() {
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {admins.map((admin) => (
-              <Table.Row key={admin.id}>
+            {filterByStatus(admins, statusFilter).map((admin) => (
+              <Table.Row key={admin.id} opacity={admin.active ? 1 : 0.7} bg={admin.active ? undefined : 'gray.50'}>
                 <Table.Cell>{admin.id}</Table.Cell>
                 <Table.Cell>{admin.username}</Table.Cell>
                 <Table.Cell>
-                  <Badge colorPalette={admin.active ? 'green' : 'red'}>
-                    {admin.active ? 'Activo' : 'Inactivo'}
-                  </Badge>
+                  <StatusBadge active={admin.active} />
                 </Table.Cell>
                 <Table.Cell>{new Date(admin.createdAt).toLocaleDateString('pt')}</Table.Cell>
                 <Table.Cell>
-                  <Button size="sm" variant="ghost" colorPalette="red" onClick={() => handleDeleteClick(admin)}>
-                    Eliminar
-                  </Button>
+                  <HStack gap={1}>
+                    <StatusToggleButton active={admin.active} onClick={() => handleToggle(admin)} />
+                    <Button size="sm" variant="ghost" colorPalette="red" onClick={() => handleDeleteClick(admin)}>
+                      Eliminar
+                    </Button>
+                  </HStack>
                 </Table.Cell>
               </Table.Row>
             ))}
           </Table.Body>
         </Table.Root>
+          )}
+        </VStack>
       )}
 
       {/* Create dialog */}

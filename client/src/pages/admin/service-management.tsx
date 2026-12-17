@@ -9,6 +9,7 @@ import { listServices, createService, updateService, deleteService } from '../..
 import { listAreas } from '../../api/areas';
 import { useNotificationStore } from '../../store/notification-store';
 import { AdminPageHeader, AdminTableCard } from '../../components/admin/admin-page';
+import { StatusFilter, StatusEmpty, StatusBadge, StatusToggleButton, filterByStatus, countByStatus, type StatusFilterValue } from '../../components/admin/status-filter';
 import type { ServiceRow, AreaRow, TicketFormat, DisplayGroup } from '../../types';
 
 const FORMATS: { value: TicketFormat; label: string }[] = [
@@ -24,6 +25,7 @@ const DISPLAY_GROUPS: { value: DisplayGroup; label: string }[] = [
 
 export default function ServiceManagement() {
   const [services, setServices] = useState<ServiceRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('active');
   const [areas, setAreas] = useState<AreaRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -72,7 +74,7 @@ export default function ServiceManagement() {
   };
 
   const handleToggle = async (svc: ServiceRow) => {
-    try { await updateService(svc.id, { active: !svc.active }); notify.addNotification({ type: 'success', title: 'Estado actualizado' }); loadData(); }
+    try { await updateService(svc.id, { active: !svc.active }); notify.addNotification({ type: 'success', title: `Serviço ${svc.active ? 'desactivado' : 'reactivado'}` }); loadData(); }
     catch (err: any) { notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro' }); }
   };
 
@@ -116,6 +118,11 @@ export default function ServiceManagement() {
       {loading ? <Text>Carregando...</Text> : services.length === 0 ? (
         <Text color="gray.500">Nenhum serviço — clique + para adicionar.</Text>
       ) : (
+        <VStack gap={3} align="stretch">
+          <StatusFilter value={statusFilter} onChange={setStatusFilter} counts={countByStatus(services)} />
+          {filterByStatus(services, statusFilter).length === 0 ? (
+            <AdminTableCard><StatusEmpty status={statusFilter} /></AdminTableCard>
+          ) : (
         <AdminTableCard>
         <Table.Root>
           <Table.Header>
@@ -129,8 +136,8 @@ export default function ServiceManagement() {
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {services.map((s) => (
-              <Table.Row key={s.id}>
+            {filterByStatus(services, statusFilter).map((s) => (
+              <Table.Row key={s.id} opacity={s.active ? 1 : 0.7} bg={s.active ? undefined : 'gray.50'}>
                 <Table.Cell fontWeight="medium">
                   {s.name}
                   {s.isPriority && (
@@ -146,11 +153,11 @@ export default function ServiceManagement() {
                     {s.displayGroup === 'others' ? 'Grupo "Outros"' : 'Tela principal'}
                   </Badge>
                 </Table.Cell>
-                <Table.Cell><Badge colorPalette={s.active ? 'green' : 'red'}>{s.active ? 'Activo' : 'Inactivo'}</Badge></Table.Cell>
+                <Table.Cell><StatusBadge active={s.active} /></Table.Cell>
                 <Table.Cell>
                   <Flex gap={1} justify="flex-end" wrap="wrap">
                     <Button size="sm" variant="ghost" onClick={() => openEdit(s)}>Editar</Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleToggle(s)}>{s.active ? 'Desactivar' : 'Activar'}</Button>
+                    <StatusToggleButton active={s.active} onClick={() => handleToggle(s)} />
                     <Button size="sm" variant="ghost" colorPalette="red" onClick={() => handleDeleteClick(s)}>Eliminar</Button>
                   </Flex>
                 </Table.Cell>
@@ -159,6 +166,8 @@ export default function ServiceManagement() {
           </Table.Body>
         </Table.Root>
         </AdminTableCard>
+          )}
+        </VStack>
       )}
 
       <Dialog.Root open={createOpen} onOpenChange={(e: { open: boolean }) => setCreateOpen(e.open)}>

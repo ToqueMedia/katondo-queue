@@ -1,9 +1,10 @@
 // Login page — refactored to plain HTML/CSS for Android TV Browser compatibility
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { login as apiLogin } from '../api/auth';
 import { useAuthStore } from '../store/auth-store';
 import { useNavigate } from 'react-router-dom';
+import { LOGOUT_NOTICE_KEY } from './session-notice';
 
 const styles = `
   .login-container {
@@ -160,6 +161,18 @@ const styles = `
     font-weight: 500;
   }
 
+  .login-notice {
+    background-color: #FFF7ED;
+    border: 1px solid #FED7AA;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    font-size: 14px;
+    color: #9A3412;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
   .login-submit {
     background-color: #1565C0;
     color: white;
@@ -222,6 +235,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Why the previous session ended (idle timeout, other device, deactivation) — shown once
+  const [notice] = useState(() => sessionStorage.getItem(LOGOUT_NOTICE_KEY));
+  useEffect(() => {
+    sessionStorage.removeItem(LOGOUT_NOTICE_KEY);
+  }, []);
   const authStore = useAuthStore();
   const navigate = useNavigate();
 
@@ -289,6 +307,8 @@ export default function LoginPage() {
           <div className="login-card">
             <div className="login-card-title">Iniciar Sessão</div>
             <div className="login-card-subtitle">Introduza as suas credenciais para aceder ao sistema.</div>
+
+            {notice && <div className="login-notice" role="status">{notice}</div>}
 
             <form className="login-form" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
               <div className="login-field">

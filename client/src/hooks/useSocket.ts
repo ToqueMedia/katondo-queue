@@ -70,6 +70,15 @@ export function useSocket(areaId: number | null) {
       }
     });
 
+    // Session ended server-side: idle timeout, login on another device or account deactivated
+    s.on('user:session-ended', (payload: { userId: number; reason: string }) => {
+      const userJson = localStorage.getItem('user');
+      const user = userJson ? JSON.parse(userJson) : null;
+      if (user && user.id === payload.userId) {
+        window.dispatchEvent(new CustomEvent('auth:session-ended', { detail: payload }));
+      }
+    });
+
     s.on('ticket:created', async (payload) => {
       const userJson = localStorage.getItem('user');
       const user = userJson ? JSON.parse(userJson) : null;

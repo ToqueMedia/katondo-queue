@@ -24,6 +24,7 @@ const updateSchema = z.object({
   receptionUserId: z.number().int().nullable().optional(),
   serviceIds: z.array(z.number().int()).optional(),
   maxRecalls: z.number().int().min(1).max(10).optional(),
+  active: z.boolean().optional(),
 });
 
 router.use(authMiddleware);

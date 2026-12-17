@@ -71,6 +71,13 @@
       "when": 1785338354340,
       "tag": "0009_add_display_streaming_and_station_recalls",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797454703396,
+      "tag": "0010_reception_idle_session",
+      "breakpoints": true
     }
   ]
 }

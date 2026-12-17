@@ -16,6 +16,11 @@ export const users = mysqlTable('users', {
   stationId: int('station_id'),              // nullable — only reception
   name: varchar('name', { length: 100 }),
   active: boolean('active').notNull().default(true),
+  // Reception idle logout: last attendance activity while bound to a station
+  lastActivityAt: timestamp('last_activity_at'),
+  // Bumped whenever a reception session is ended server-side (logout, idle, takeover,
+  // deactivation) so older JWTs carrying a previous version stop being accepted.
+  sessionVersion: int('session_version').notNull().default(0),
   createdBy: int('created_by').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),

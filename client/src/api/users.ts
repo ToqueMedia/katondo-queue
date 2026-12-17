@@ -21,9 +21,10 @@ export interface UpdateUserPayload {
   name?: string | null;
 }
 
+// Always includes inactive accounts so management screens can show and reactivate them.
 export async function getUsers(role?: string): Promise<UserRow[]> {
   const { data } = await apiClient.get<UserRow[]>('/users', {
-    params: role ? { role } : undefined,
+    params: { includeInactive: true, ...(role ? { role } : {}) },
   });
   return data;
 }
@@ -43,6 +44,26 @@ export interface ActiveStationResponse {
 
 export async function updateActiveStation(areaId: number | null, stationId: number | null): Promise<ActiveStationResponse> {
   const { data } = await apiClient.patch<ActiveStationResponse>('/users/active-station', { areaId, stationId });
+  return data;
+}
+
+// Reception idle-logout state (server is the source of truth for the last activity)
+export interface SessionStatus {
+  stationId: number | null;
+  lastActivityAt: string | null;
+  idleTimeoutMinutes: number;
+  warningMinutes: number;
+  serverNow: string;
+}
+
+export async function getSessionStatus(): Promise<SessionStatus> {
+  const { data } = await apiClient.get<SessionStatus>('/users/me/session');
+  return data;
+}
+
+// "Continuar sessão" — restarts the idle-logout window
+export async function keepAlive(): Promise<SessionStatus> {
+  const { data } = await apiClient.post<SessionStatus>('/users/me/keep-alive');
   return data;
 }
 

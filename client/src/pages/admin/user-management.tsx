@@ -253,7 +253,7 @@ export default function UserManagement() {
   const handleToggleActive = async (user: UserRow) => {
     try {
       await updateUser(user.id, { active: !user.active });
-      notify.addNotification({ type: 'success', title: `Utilizador ${user.active ? 'desactivado' : 'activado'}` });
+      notify.addNotification({ type: 'success', title: `Utilizador ${user.active ? 'desactivado' : 'reactivado'}` });
       loadUsers();
     } catch (err: any) {
       notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro ao actualizar' });
@@ -516,7 +516,7 @@ export default function UserManagement() {
                                   </Button>
                                 ) : (
                                   <Button size="sm" variant="solid" colorPalette="green" onClick={() => handleToggleActive(u)}>
-                                    Activar
+                                    Reactivar
                                   </Button>
                                 )}
                                 {u.role === 'reception' && u.stationId !== null && (
