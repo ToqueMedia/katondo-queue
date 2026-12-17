@@ -14,7 +14,13 @@ export interface JwtPayload {
   role: UserRole;
   areaId: number | null;
   stationId: number | null;
+  // Session version — must match users.session_version (reception sessions only)
+  sv?: number;
 }
+
+// Why a reception session was ended server-side. Only idle, takeover and deactivated
+// are pushed to the client (user:session-ended); logout is the operator's own action.
+export type SessionEndReason = 'idle' | 'takeover' | 'deactivated' | 'logout';
 
 export interface AuthResponse {
   token: string;

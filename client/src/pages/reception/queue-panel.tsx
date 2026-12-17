@@ -1,13 +1,14 @@
 // Reception — Queue Panel (redesigned)
 
-import { useState, useEffect } from 'react';
-import { Heading, Text, VStack, HStack, Button, Card, Badge, Flex, Box, Separator, Field, NativeSelect } from '@chakra-ui/react';
+import { useState, useEffect, useCallback } from 'react';
+import { Heading, Text, VStack, HStack, Button, Card, Badge, Flex, Box, Separator, Field, NativeSelect, Dialog, Portal } from '@chakra-ui/react';
 import { Tooltip } from '../../components/ui/tooltip';
 import { useAuthStore } from '../../store/auth-store';
 import { useNavigate } from 'react-router-dom';
 import { useQueueStore } from '../../store/queue-store';
 import { useSocket } from '../../hooks/useSocket';
 import { useQueue } from '../../hooks/useQueue';
+import { useIdleSession } from '../../hooks/useIdleSession';
 import { listTickets, getActiveTicket } from '../../api/tickets';
 import { listAreas } from '../../api/areas';
 import { listStations } from '../../api/stations';
@@ -15,6 +16,21 @@ import { updateActiveStation } from '../../api/users';
 import { logout as apiLogout } from '../../api/auth';
 import { useNotificationStore } from '../../store/notification-store';
 import type { TicketRow, AreaRow, StationRow } from '../../types';
+import { LOGOUT_NOTICE_KEY } from '../../auth/session-notice';
+
+
+const SESSION_END_MESSAGES: Record<string, string> = {
+  idle: 'A sessão terminou por inactividade (sem atendimentos). O posto foi libertado.',
+  takeover: 'A sessão foi iniciada noutro dispositivo. O posto foi libertado neste.',
+  deactivated: 'A sua conta foi desactivada por um administrador.',
+};
+
+function formatCountdown(ms: number) {
+  const total = Math.ceil(ms / 1000);
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
 
 export default function ReceptionQueue() {
   const authStore = useAuthStore();
@@ -34,6 +50,9 @@ export default function ReceptionQueue() {
   const [selectedStation, setSelectedStation] = useState('');
   const [maxRecalls, setMaxRecalls] = useState(2);
   const [loadingSetup, setLoadingSetup] = useState(false);
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [stationName, setStationName] = useState('');
 
   // Limite de chamadas da mesma senha, configurado pelo admin nesta estação
   useEffect(() => {
@@ -41,7 +60,10 @@ export default function ReceptionQueue() {
     listStations()
       .then(list => {
         const station = list.find(s => s.id === stationId);
-        if (station) setMaxRecalls(station.maxRecalls ?? 2);
+        if (station) {
+          setMaxRecalls(station.maxRecalls ?? 2);
+          setStationName(station.description || station.name);
+        }
       })
       .catch(() => { /* mantém o valor por omissão */ });
   }, [stationId]);
@@ -127,7 +149,52 @@ export default function ReceptionQueue() {
     }
   }, [queueStore.currentTicket?.id, areaId]);
 
-  const handleLogout = async () => {
+  // Clears every trace of the session on this device and returns to the login page.
+  const clearLocalSession = useCallback((notice?: string) => {
+    localStorage.removeItem('katondo_browser_station_id');
+    const queue = useQueueStore.getState();
+    queue.setCurrentTicket(null);
+    queue.setNextTickets([]);
+    queue.setWaitingCount(0);
+    if (notice) sessionStorage.setItem(LOGOUT_NOTICE_KEY, notice);
+    useAuthStore.getState().logout();
+    navigate('/login');
+  }, [navigate]);
+
+  // Ends the session on the server (which releases the station) and locally.
+  const endSession = useCallback(async (notice?: string) => {
+    setLoggingOut(true);
+    let keepSession = false;
+    try {
+      await apiLogout();
+    } catch (e) {
+      const err = e as { response?: { status?: number; data?: { error?: string } } };
+      if (err.response?.status === 409) {
+        // The server still sees a ticket in attendance: the station stays bound, so stay here.
+        keepSession = true;
+        useNotificationStore.getState().addNotification({
+          type: 'warning',
+          title: 'Senha em atendimento',
+          description: err.response.data?.error || 'Conclua ou descarte a senha activa antes de sair.',
+        });
+        // The panel did not know about that ticket: show it so it can be finished here.
+        if (stationId) {
+          getActiveTicket(stationId)
+            .then(({ ticket }) => { if (ticket) useQueueStore.getState().setCurrentTicket(ticket); })
+            .catch(() => { /* the next refresh brings it */ });
+        }
+      } else {
+        // Local logout still happens; a station left bound is freed by the next login or by the idle timeout.
+        console.error('Logout API failed', e);
+      }
+    } finally {
+      setLoggingOut(false);
+      setLogoutDialogOpen(false);
+    }
+    if (!keepSession) clearLocalSession(notice);
+  }, [clearLocalSession, stationId]);
+
+  const handleLogout = () => {
     if (hasActiveTicket) {
       notify.addNotification({
         type: 'warning',
@@ -136,21 +203,24 @@ export default function ReceptionQueue() {
       });
       return;
     }
-    try {
-      // Ao terminar a sessão o backend liberta o posto (setActiveStation null/null),
-      // permitindo que outro recepcionista entre nesse posto de imediato.
-      await apiLogout();
-    } catch (e) {
-      console.error('Logout API failed', e);
+    // Without a station there is nothing to release — leave immediately.
+    if (!stationId) {
+      endSession();
+      return;
     }
-    // Disassociar totalmente o dispositivo do posto para libertá-lo por completo.
-    localStorage.removeItem('katondo_browser_station_id');
-    queueStore.setCurrentTicket(null);
-    queueStore.setNextTickets([]);
-    queueStore.setWaitingCount(0);
-    authStore.logout();
-    navigate('/login');
+    setLogoutDialogOpen(true);
   };
+
+  const handleIdleExpire = useCallback(() => {
+    endSession(SESSION_END_MESSAGES.idle);
+  }, [endSession]);
+
+  const idle = useIdleSession({
+    enabled: areaId !== 0 && stationId !== 0,
+    hasActiveTicket,
+    activityKey: `${current?.id ?? 0}:${current?.status ?? 'none'}:${current?.callCount ?? 0}`,
+    onExpire: handleIdleExpire,
+  });
 
   useSocket(areaId);
   const { loading: actionLoading, handleCallNext, handleStartService, handleCompleteService, handleNoShow, handleRecall, canCallNext } = useQueue(areaId, stationId);
@@ -169,6 +239,16 @@ export default function ReceptionQueue() {
     window.addEventListener('auth:expired', handleAuthExpired);
     return () => window.removeEventListener('auth:expired', handleAuthExpired);
   }, [authStore, navigate]);
+
+  // Session ended server-side (idle timeout, login on another device, account deactivated)
+  useEffect(() => {
+    const handleSessionEnded = (e: Event) => {
+      const reason = (e as CustomEvent<{ reason: string }>).detail?.reason;
+      clearLocalSession(SESSION_END_MESSAGES[reason] || 'A sessão foi terminada.');
+    };
+    window.addEventListener('auth:session-ended', handleSessionEnded);
+    return () => window.removeEventListener('auth:session-ended', handleSessionEnded);
+  }, [clearLocalSession]);
 
   // Listen for administrator forcing release of this station
   useEffect(() => {
@@ -702,6 +782,74 @@ export default function ReceptionQueue() {
           </Card.Root>
         </Flex>
       </VStack>
+
+      {/* Confirmação de saída — encerra a sessão e liberta o posto de imediato */}
+      <Dialog.Root open={logoutDialogOpen} onOpenChange={(e: { open: boolean }) => { if (!loggingOut) setLogoutDialogOpen(e.open); }}>
+        {logoutDialogOpen && (
+          <Portal>
+            <Dialog.Backdrop bg="blackAlpha.600" backdropFilter="blur(4px)" />
+            <Dialog.Positioner p={4} display="flex" alignItems="center" justifyContent="center">
+              <Dialog.Content bg="white" borderRadius="12px" boxShadow="lg" maxW="420px" w="100%" p={6}>
+                <Dialog.Header pb={3} borderBottom="1px solid" borderColor="blackAlpha.100">
+                  <Dialog.Title fontSize="lg" fontWeight="bold" color="#0A192F">Terminar sessão?</Dialog.Title>
+                </Dialog.Header>
+                <Dialog.Body py={4}>
+                  <Text fontSize="sm" color="gray.700">
+                    A sessão será encerrada e o posto <strong>{stationName || `Posto ${stationId}`}</strong> ficará livre para outro operador.
+                  </Text>
+                </Dialog.Body>
+                <Dialog.Footer pt={3} borderTop="1px solid" borderColor="blackAlpha.100" display="flex" justifyContent="end" gap={3}>
+                  <Button variant="ghost" size="sm" onClick={() => setLogoutDialogOpen(false)} disabled={loggingOut}>
+                    Cancelar
+                  </Button>
+                  <Button colorPalette="blue" size="sm" loading={loggingOut} onClick={() => endSession()}>
+                    Sair
+                  </Button>
+                </Dialog.Footer>
+              </Dialog.Content>
+            </Dialog.Positioner>
+          </Portal>
+        )}
+      </Dialog.Root>
+
+      {/* Aviso de logout automático por inactividade */}
+      <Dialog.Root
+        open={idle.showWarning && !logoutDialogOpen}
+        closeOnInteractOutside={false}
+        closeOnEscape={false}
+        onOpenChange={() => { /* só fecha pelas acções */ }}
+      >
+        {idle.showWarning && !logoutDialogOpen && (
+          <Portal>
+            <Dialog.Backdrop bg="blackAlpha.600" backdropFilter="blur(4px)" />
+            <Dialog.Positioner p={4} display="flex" alignItems="center" justifyContent="center">
+              <Dialog.Content bg="white" borderRadius="12px" boxShadow="lg" maxW="440px" w="100%" p={6}>
+                <Dialog.Header pb={3} borderBottom="1px solid" borderColor="blackAlpha.100">
+                  <Dialog.Title fontSize="lg" fontWeight="bold" color="#0A192F">Sessão inactiva</Dialog.Title>
+                </Dialog.Header>
+                <Dialog.Body py={5}>
+                  <VStack gap={3} align="center">
+                    <Text fontSize="sm" color="gray.700" textAlign="center">
+                      Não há atendimentos há algum tempo. A sessão será terminada e o posto libertado em:
+                    </Text>
+                    <Text fontSize="4xl" fontWeight="800" color="#D97706" fontVariantNumeric="tabular-nums">
+                      {formatCountdown(idle.remainingMs ?? 0)}
+                    </Text>
+                  </VStack>
+                </Dialog.Body>
+                <Dialog.Footer pt={3} borderTop="1px solid" borderColor="blackAlpha.100" display="flex" justifyContent="end" gap={3}>
+                  <Button variant="ghost" size="sm" onClick={() => endSession()} disabled={idle.extending || loggingOut}>
+                    Sair agora
+                  </Button>
+                  <Button colorPalette="blue" size="sm" loading={idle.extending} onClick={idle.extend} disabled={loggingOut}>
+                    Continuar sessão
+                  </Button>
+                </Dialog.Footer>
+              </Dialog.Content>
+            </Dialog.Positioner>
+          </Portal>
+        )}
+      </Dialog.Root>
     </Box>
   );
 }

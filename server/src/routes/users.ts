@@ -8,6 +8,9 @@ import * as authService from '../services/auth.service.js';
 import * as stationService from '../services/station.service.js';
 import * as ticketService from '../services/ticket.service.js';
 import { authMiddleware, requireRole } from '../middleware/auth.js';
+import { requireLiveSession } from '../middleware/session.js';
+import { emitSessionEnded } from '../services/idle-session.service.js';
+import { env } from '../config/env.js';
 import { isAppError, ConflictError, ForbiddenError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import type { UserRole } from '../types/index.js';
@@ -37,8 +40,46 @@ const changePasswordSchema = z.object({
   newPassword: z.string().min(6, 'New password must be at least 6 characters'),
 });
 
-// All user routes require authentication
+// All user routes require authentication (and a live session for reception)
 router.use(authMiddleware);
+router.use(requireLiveSession);
+
+async function sessionStatus(userId: number) {
+  const state = await userService.getSessionState(userId);
+  return {
+    stationId: state.stationId,
+    lastActivityAt: state.lastActivityAt,
+    idleTimeoutMinutes: env.receptionIdleTimeoutMinutes,
+    warningMinutes: env.receptionIdleWarningMinutes,
+    serverNow: new Date(),
+  };
+}
+
+// GET /api/users/me/session — idle-logout state for the receptionist's own session
+router.get('/me/session', requireRole('reception'), async (req, res) => {
+  try {
+    res.json(await sessionStatus(req.auth!.userId));
+  } catch (error) {
+    if (isAppError(error)) return res.status(error.statusCode).json({ error: error.message, code: error.code });
+    logger.error('Session status error', { module: 'users', error });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/users/me/keep-alive — "Continuar sessão": restart the idle-logout window
+router.post('/me/keep-alive', requireRole('reception'), async (req, res) => {
+  try {
+    const state = await userService.getSessionState(req.auth!.userId);
+    if (state.stationId) {
+      await userService.touchActivity(req.auth!.userId);
+    }
+    res.json(await sessionStatus(req.auth!.userId));
+  } catch (error) {
+    if (isAppError(error)) return res.status(error.statusCode).json({ error: error.message, code: error.code });
+    logger.error('Keep-alive error', { module: 'users', error });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 // GET /api/users — list users (root, admin)
 router.get('/', requireRole('root', 'admin'), async (req, res) => {
@@ -113,9 +154,18 @@ router.patch('/active-station', requireRole('reception'), async (req, res) => {
     const areaId = data.areaId && data.areaId > 0 ? data.areaId : null;
     const stationId = data.stationId && data.stationId > 0 ? data.stationId : null;
 
+    // A ticket still called / in service pins the operator to its station. If that station
+    // was released meanwhile (by an administrator, or a session lost mid-attendance), going
+    // back into it is allowed so the ticket can be finished — any other choice is refused.
     const activeUserTicket = await ticketService.getActiveTicketForUser(req.auth!.userId);
-    if (activeUserTicket) {
-      throw new ConflictError('Conclua ou descarte a senha activa antes de trocar de posto.');
+    if (activeUserTicket && (stationId === null || activeUserTicket.stationId !== stationId)) {
+      const session = await userService.getSessionState(req.auth!.userId);
+      const ticketStation = activeUserTicket.stationId && session.stationId !== activeUserTicket.stationId
+        ? await stationService.getStationById(activeUserTicket.stationId).catch(() => null)
+        : null;
+      throw new ConflictError(ticketStation
+        ? `Tem a senha ${activeUserTicket.number} activa no posto ${ticketStation.description || ticketStation.name}. Seleccione esse posto para a concluir ou descartar.`
+        : 'Conclua ou descarte a senha activa antes de trocar de posto.');
     }
 
     if ((areaId === null) !== (stationId === null)) {
@@ -195,14 +245,30 @@ router.patch('/:id', requireRole('root', 'admin'), async (req, res) => {
       throw new ForbiddenError(`Your role '${actorRole}' cannot manage administrators`);
     }
 
+    // Deactivating a receptionist ends their session and frees the station they held.
+    // Refused while they handle a ticket, which would otherwise be left without an operator.
+    const deactivatingReception = data.active === false && existing.active && existing.role === 'reception';
+    if (deactivatingReception) {
+      const outcome = await userService.endReceptionSession(id, 'deactivated', { requireNoActiveTicket: true });
+      if (!outcome.ended) {
+        const ticketLabel = outcome.activeTicket ? `a senha ${outcome.activeTicket.number}` : 'uma senha';
+        throw new ConflictError(`O operador tem ${ticketLabel} em atendimento. Aguarde que a conclua ou descarte antes de o desactivar.`);
+      }
+    }
+
     const result = await userService.updateUser(id, {
       username: data.username,
       role: data.role,
-      areaId: data.areaId,
-      stationId: data.stationId,
+      // The session just ended: never re-bind the released station in the same request
+      areaId: deactivatingReception ? undefined : data.areaId,
+      stationId: deactivatingReception ? undefined : data.stationId,
       active: data.active,
       name: data.name,
     });
+
+    if (deactivatingReception) {
+      emitSessionEnded(io, id, 'deactivated');
+    }
 
     res.json({
       id: result.id,

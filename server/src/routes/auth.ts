@@ -7,6 +7,8 @@ import * as userService from '../services/user.service.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { isAppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { io } from '../index.js';
+import { emitSessionEnded } from '../services/idle-session.service.js';
 
 const router = Router();
 
@@ -24,7 +26,11 @@ const refreshSchema = z.object({
 router.post('/login', async (req, res) => {
   try {
     const { username, password, browserStationId } = loginSchema.parse(req.body);
-    const result = await authService.login(username, password, browserStationId);
+    const { previousSessionEnded, ...result } = await authService.login(username, password, browserStationId);
+    // Station was still bound on another device: tell that device its session is over.
+    if (previousSessionEnded) {
+      emitSessionEnded(io, result.user.id, 'takeover');
+    }
     res.json(result);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -59,11 +65,27 @@ router.post('/refresh', async (req, res) => {
 // POST /api/auth/logout
 router.post('/logout', authMiddleware, async (req, res) => {
   try {
-    if (req.auth) {
-      await userService.setActiveStation(req.auth.userId, null, null);
+    // Only reception holds a station. A stale token (session already ended by idle
+    // timeout or by a login on another device) must not release the new session's station.
+    if (req.auth?.role === 'reception') {
+      const outcome = await userService.endReceptionSession(req.auth.userId, 'logout', {
+        expectedVersion: req.auth.sv ?? 0,
+        requireNoActiveTicket: true,
+      });
+      // A ticket still called / in service keeps the station bound (as the panel does).
+      if (!outcome.ended && outcome.activeTicket) {
+        return res.status(409).json({
+          error: `Conclua ou descarte a senha ${outcome.activeTicket.number} antes de sair.`,
+          code: 'ACTIVE_TICKET',
+        });
+      }
     }
     res.json({ message: 'Logged out successfully' });
   } catch (error) {
+    // The account no longer exists: nothing left to release.
+    if (isAppError(error) && error.statusCode === 404) {
+      return res.json({ message: 'Logged out successfully' });
+    }
     logger.error('Logout error', { module: 'auth', error });
     res.status(500).json({ error: 'Internal server error' });
   }

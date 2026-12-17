@@ -1,16 +1,18 @@
 // Admin — Area Management page
 
 import { useState, useEffect } from 'react';
-import { Text, VStack, Button, Badge, Flex, Dialog } from '@chakra-ui/react';
+import { Text, VStack, Button, Flex, Dialog } from '@chakra-ui/react';
 import { Table } from '@chakra-ui/react';
 import { Field, Input } from '@chakra-ui/react';
 import { listAreas, createArea, updateArea, deleteArea } from '../../api/areas';
 import { useNotificationStore } from '../../store/notification-store';
 import { AdminPageHeader, AdminTableCard } from '../../components/admin/admin-page';
+import { StatusFilter, StatusEmpty, StatusBadge, StatusToggleButton, filterByStatus, countByStatus, type StatusFilterValue } from '../../components/admin/status-filter';
 import type { AreaRow } from '../../types';
 
 export default function AreaManagement() {
   const [areas, setAreas] = useState<AreaRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('active');
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -60,7 +62,7 @@ export default function AreaManagement() {
   const handleToggle = async (area: AreaRow) => {
     try {
       await updateArea(area.id, { active: !area.active });
-      notify.addNotification({ type: 'success', title: `Área ${area.active ? 'desactivada' : 'activada'}` });
+      notify.addNotification({ type: 'success', title: `Área ${area.active ? 'desactivada' : 'reactivada'}` });
       loadAreas();
     } catch (err: any) {
       notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro' });
@@ -105,6 +107,11 @@ export default function AreaManagement() {
       {loading ? <Text>Carregando...</Text> : areas.length === 0 ? (
         <Text color="gray.500">Nenhuma área — clique + para adicionar a primeira área.</Text>
       ) : (
+        <VStack gap={3} align="stretch">
+          <StatusFilter value={statusFilter} onChange={setStatusFilter} counts={countByStatus(areas)} />
+          {filterByStatus(areas, statusFilter).length === 0 ? (
+            <AdminTableCard><StatusEmpty status={statusFilter} /></AdminTableCard>
+          ) : (
         <AdminTableCard>
         <Table.Root>
           <Table.Header>
@@ -116,15 +123,15 @@ export default function AreaManagement() {
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {areas.map((a) => (
-              <Table.Row key={a.id}>
+            {filterByStatus(areas, statusFilter).map((a) => (
+              <Table.Row key={a.id} opacity={a.active ? 1 : 0.7} bg={a.active ? undefined : 'gray.50'}>
                 <Table.Cell fontWeight="medium">{a.name}</Table.Cell>
                 <Table.Cell>{a.description || '—'}</Table.Cell>
-                <Table.Cell><Badge colorPalette={a.active ? 'green' : 'red'}>{a.active ? 'Activa' : 'Inactiva'}</Badge></Table.Cell>
+                <Table.Cell><StatusBadge active={a.active} feminine /></Table.Cell>
                 <Table.Cell>
                   <Flex gap={1} justify="flex-end" wrap="wrap">
                     <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>Editar</Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleToggle(a)}>{a.active ? 'Desactivar' : 'Activar'}</Button>
+                    <StatusToggleButton active={a.active} onClick={() => handleToggle(a)} />
                     <Button size="sm" variant="ghost" colorPalette="red" onClick={() => handleDeleteClick(a)}>Eliminar</Button>
                   </Flex>
                 </Table.Cell>
@@ -133,6 +140,8 @@ export default function AreaManagement() {
           </Table.Body>
         </Table.Root>
         </AdminTableCard>
+          )}
+        </VStack>
       )}
 
       <Dialog.Root open={createOpen} onOpenChange={(e: { open: boolean }) => setCreateOpen(e.open)}>

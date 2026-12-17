@@ -1,7 +1,7 @@
 // Admin — Dispenser Management page
 
 import { useState, useEffect } from 'react';
-import { Text, VStack, Button, Badge, Flex, Dialog, Portal } from '@chakra-ui/react';
+import { Text, VStack, Button, Flex, Dialog, Portal } from '@chakra-ui/react';
 import { Table } from '@chakra-ui/react';
 import { Field, Input } from '@chakra-ui/react';
 import { NativeSelect } from '@chakra-ui/react';
@@ -9,10 +9,12 @@ import { listDispensers, createDispenser, updateDispenser, deleteDispenser } fro
 import { listAreas } from '../../api/areas';
 import { useNotificationStore } from '../../store/notification-store';
 import { AdminPageHeader, AdminTableCard } from '../../components/admin/admin-page';
+import { StatusFilter, StatusEmpty, StatusBadge, StatusToggleButton, filterByStatus, countByStatus, type StatusFilterValue } from '../../components/admin/status-filter';
 import type { DispenserConfigRow, AreaRow } from '../../types';
 
 export default function DispenserManagement() {
   const [dispensers, setDispensers] = useState<DispenserConfigRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('active');
   const [areas, setAreas] = useState<AreaRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -79,7 +81,7 @@ export default function DispenserManagement() {
   };
 
   const handleToggle = async (d: DispenserConfigRow) => {
-    try { await updateDispenser(d.id, { active: !d.active }); notify.addNotification({ type: 'success', title: 'Estado actualizado' }); loadData(); }
+    try { await updateDispenser(d.id, { active: !d.active }); notify.addNotification({ type: 'success', title: `Dispensador ${d.active ? 'desactivado' : 'reactivado'}` }); loadData(); }
     catch (err: any) { notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro' }); }
   };
 
@@ -117,6 +119,11 @@ export default function DispenserManagement() {
       {loading ? <Text>Carregando...</Text> : dispensers.length === 0 ? (
         <Text color="gray.500">Nenhum dispensador — clique + para adicionar.</Text>
       ) : (
+        <VStack gap={3} align="stretch">
+          <StatusFilter value={statusFilter} onChange={setStatusFilter} counts={countByStatus(dispensers)} />
+          {filterByStatus(dispensers, statusFilter).length === 0 ? (
+            <AdminTableCard><StatusEmpty status={statusFilter} /></AdminTableCard>
+          ) : (
         <AdminTableCard>
         <Table.Root>
           <Table.Header>
@@ -129,16 +136,16 @@ export default function DispenserManagement() {
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {dispensers.map((d) => (
-              <Table.Row key={d.id}>
+            {filterByStatus(dispensers, statusFilter).map((d) => (
+              <Table.Row key={d.id} opacity={d.active ? 1 : 0.7} bg={d.active ? undefined : 'gray.50'}>
                 <Table.Cell fontWeight="medium">{d.name}</Table.Cell>
                 <Table.Cell color="gray.600" fontSize="sm">{d.username}</Table.Cell>
                 <Table.Cell>{areaName(d.areaId)}</Table.Cell>
-                <Table.Cell><Badge colorPalette={d.active ? 'green' : 'red'}>{d.active ? 'Activo' : 'Inactivo'}</Badge></Table.Cell>
+                <Table.Cell><StatusBadge active={d.active} /></Table.Cell>
                 <Table.Cell>
                   <Flex gap={1} justify="flex-end" wrap="wrap">
                     <Button size="sm" variant="ghost" onClick={() => openEdit(d)}>Editar</Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleToggle(d)}>{d.active ? 'Desactivar' : 'Activar'}</Button>
+                    <StatusToggleButton active={d.active} onClick={() => handleToggle(d)} />
                     <Button size="sm" variant="ghost" colorPalette="red" onClick={() => handleDeleteClick(d)}>Eliminar</Button>
                   </Flex>
                 </Table.Cell>
@@ -147,6 +154,8 @@ export default function DispenserManagement() {
           </Table.Body>
         </Table.Root>
         </AdminTableCard>
+          )}
+        </VStack>
       )}
 
       <Dialog.Root open={createOpen} onOpenChange={(e: { open: boolean }) => setCreateOpen(e.open)}>

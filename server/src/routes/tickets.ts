@@ -1,12 +1,14 @@
 // Ticket routes — emit, call-next, start, complete, cancel
 
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import * as ticketService from '../services/ticket.service.js';
 import * as voiceConfigService from '../services/voice-config.service.js';
 import * as stationService from '../services/station.service.js';
 import * as serviceService from '../services/service.service.js';
+import * as userService from '../services/user.service.js';
 import { authMiddleware, requireRole } from '../middleware/auth.js';
+import { requireLiveSession } from '../middleware/session.js';
 import { isAppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { io } from '../index.js';
@@ -22,6 +24,16 @@ function buildVoiceText(template: string, ticketNumber: string, stationName: str
 
 const router = Router();
 
+// Attendance activity restarts the reception idle-logout window. Never fails the action.
+async function markActivity(req: Request) {
+  if (req.auth?.role !== 'reception') return;
+  try {
+    await userService.touchActivity(req.auth.userId);
+  } catch (error) {
+    logger.warn('Failed to record attendance activity', { module: 'tickets', userId: req.auth.userId, error });
+  }
+}
+
 const emitSchema = z.object({
   serviceId: z.number().int(),
   areaId: z.number().int(),
@@ -32,8 +44,9 @@ const callNextSchema = z.object({
   stationId: z.number().int(),
 });
 
-// All ticket routes require authentication
+// All ticket routes require authentication (and a live session for reception)
 router.use(authMiddleware);
+router.use(requireLiveSession);
 
 // GET /api/tickets — list tickets with optional filters
 router.get('/', requireRole('reception', 'dispenser', 'admin', 'admin_manager', 'management', 'display'), async (req, res) => {
@@ -163,6 +176,7 @@ router.post('/call-next', requireRole('reception'), async (req, res) => {
     }
 
     const result = await ticketService.callNext(data.areaId, data.stationId, req.auth!.userId);
+    await markActivity(req);
 
     const voiceConfig = await voiceConfigService.getVoiceConfig(data.areaId);
     const voiceText = buildVoiceText(voiceConfig.voiceTextTemplate || '', result.ticket.number, result.stationName);
@@ -212,6 +226,7 @@ router.patch('/:id/start', requireRole('reception'), async (req, res) => {
     if (!stationId) return res.status(403).json({ error: 'No station assigned' });
 
     const ticket = await ticketService.startService(ticketId, stationId, req.auth!.userId);
+    await markActivity(req);
 
     if (ticket) {
       broadcastToArea(io, ticket.areaId, 'ticket:started', {
@@ -236,6 +251,7 @@ router.patch('/:id/complete', requireRole('reception'), async (req, res) => {
     if (!stationId) return res.status(403).json({ error: 'No station assigned' });
 
     const ticket = await ticketService.completeService(ticketId, stationId, req.auth!.userId);
+    await markActivity(req);
 
     if (ticket) {
       broadcastToArea(io, ticket.areaId, 'ticket:completed', {
@@ -256,6 +272,7 @@ router.patch('/:id/cancel', requireRole('reception'), async (req, res) => {
   try {
     const ticketId = parseInt(String(req.params.id), 10);
     const ticket = await ticketService.cancelTicket(ticketId);
+    await markActivity(req);
 
     if (ticket) {
       broadcastToArea(io, ticket.areaId, 'ticket:cancelled', {
@@ -324,6 +341,7 @@ router.patch('/:id/no-show', requireRole('reception'), async (req, res) => {
     if (!stationId) return res.status(403).json({ error: 'No station assigned' });
 
     const ticket = await ticketService.markNoShow(ticketId, stationId, req.auth!.userId);
+    await markActivity(req);
 
     if (ticket) {
       broadcastToArea(io, ticket.areaId, 'ticket:cancelled', {
@@ -359,6 +377,7 @@ router.patch('/:id/recall', requireRole('reception'), async (req, res) => {
     if (!stationId) return res.status(403).json({ error: 'No station assigned' });
 
     const ticket = await ticketService.recallTicket(ticketId, stationId, req.auth!.userId);
+    await markActivity(req);
 
     if (ticket) {
       const voiceConfig = await voiceConfigService.getVoiceConfig(ticket.areaId);

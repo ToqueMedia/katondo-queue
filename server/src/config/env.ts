@@ -13,7 +13,16 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET || 'change-this-to-a-random-secret-in-production',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+  // Reception idle logout — minutes without attendance before the station is released (optional)
+  receptionIdleTimeoutMinutes: parsePositiveInt(process.env.RECEPTION_IDLE_TIMEOUT_MINUTES, 90),
+  // Minutes before the idle logout when the receptionist is warned
+  receptionIdleWarningMinutes: 5,
 } as const;
+
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  const parsed = parseInt(value || '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 export function validateEnv() {
   if (env.nodeEnv === 'production' && env.jwtSecret === 'change-this-to-a-random-secret-in-production') {

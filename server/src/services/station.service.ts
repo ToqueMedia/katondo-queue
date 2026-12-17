@@ -5,6 +5,7 @@ import { db } from '../db/connection.js';
 import { stations, services, stationServices } from '../db/schema.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { getActiveTicketForStationAnyUser } from './ticket.service.js';
 
 export async function createStation(name: string, areaId: number, receptionUserId?: number, description?: string, maxRecalls?: number) {
   if (receptionUserId) {
@@ -86,9 +87,21 @@ export async function getStationById(id: number) {
 
 export async function updateStation(
   id: number,
-  updates: { name?: string; description?: string | null; receptionUserId?: number | null; serviceIds?: number[]; maxRecalls?: number },
+  updates: { name?: string; description?: string | null; receptionUserId?: number | null; serviceIds?: number[]; maxRecalls?: number; active?: boolean },
 ) {
-  await getStationById(id);
+  const current = await getStationById(id);
+
+  // An occupied station cannot be deactivated — the receptionist must leave (or be released) first.
+  if (updates.active === false && current.active) {
+    if (current.receptionUserId) {
+      throw new ConflictError('Esta estação está ocupada por um operador. Liberte o posto antes de a desactivar.');
+    }
+    // A released station can still hold a ticket its operator must come back to finish.
+    const activeTicket = await getActiveTicketForStationAnyUser(id);
+    if (activeTicket) {
+      throw new ConflictError(`Esta estação tem a senha ${activeTicket.number} em atendimento. Conclua-a ou descarte-a antes de a desactivar.`);
+    }
+  }
 
   if (updates.receptionUserId !== undefined && updates.receptionUserId !== null) {
     const assigned = await db.query.stations.findFirst({

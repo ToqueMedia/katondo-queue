@@ -4,17 +4,22 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/connection.js';
-import { users } from '../db/schema.js';
+import { users, type User } from '../db/schema.js';
 import { env } from '../config/env.js';
 import { UnauthorizedError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { endReceptionSession } from './user.service.js';
 import type { AuthResponse, UserRole, JwtPayload } from '../types/index.js';
 import type { StringValue } from 'ms';
 
 const SALT_ROUNDS = 12;
 
-export async function login(username: string, password: string, browserStationId?: number | null): Promise<AuthResponse> {
-  const user = await db.query.users.findFirst({
+export async function login(
+  username: string,
+  password: string,
+  browserStationId?: number | null,
+): Promise<AuthResponse & { previousSessionEnded: boolean }> {
+  let user = await db.query.users.findFirst({
     where: eq(users.username, username),
   });
 
@@ -27,32 +32,24 @@ export async function login(username: string, password: string, browserStationId
     throw new UnauthorizedError('Invalid credentials');
   }
 
-  if (user.role === 'reception' && user.stationId !== null && user.stationId !== undefined && user.stationId !== 0) {
-    if (browserStationId !== user.stationId) {
+  // Reception still bound to a station opened on another device: release it and end the
+  // old session (takeover), unless a ticket is still being handled there.
+  let previousSessionEnded = false;
+  if (user.role === 'reception' && user.stationId && browserStationId !== user.stationId) {
+    const outcome = await endReceptionSession(user.id, 'takeover', { requireNoActiveTicket: true });
+    if (!outcome.ended) {
+      const ticketLabel = outcome.activeTicket ? `a senha ${outcome.activeTicket.number}` : 'uma senha';
       throw new ValidationError(
-        'Já possui uma estação activa noutro dispositivo. Volte à estação anterior para trocar a estação e terminar a sessão, ou solicite a um administrador para libertar a sua estação.'
+        `Tem ${ticketLabel} em atendimento noutro posto. Conclua-a nesse dispositivo ou peça a um administrador para libertar o posto.`
       );
     }
+    previousSessionEnded = true;
+    user = (await db.query.users.findFirst({ where: eq(users.id, user.id) }))!;
   }
 
-  const payload: JwtPayload = {
-    userId: user.id,
-    username: user.username,
-    role: user.role as UserRole,
-    areaId: user.areaId ?? null,
-    stationId: user.stationId ?? null,
-  };
+  const { token, refreshToken } = signTokens(user);
 
-  // Display and dispenser devices stay open 24h — JWT must not expire quickly (set to 10 years).
-  // Other roles (reception, admin, root) get short-lived tokens with refresh.
-  const tokenExpiry = (user.role === 'display' || user.role === 'dispenser')
-    ? '3650d' as StringValue                    // 10 years — long-lived/never-expire for always-on devices
-    : env.jwtExpiresIn as StringValue;          // 15m — short-lived for interactive users
-
-  const token = jwt.sign(payload, env.jwtSecret, { expiresIn: tokenExpiry });
-  const refreshToken = jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtRefreshExpiresIn as StringValue });
-
-  logger.info('User logged in', { module: 'auth', userId: user.id, role: user.role });
+  logger.info('User logged in', { module: 'auth', userId: user.id, role: user.role, previousSessionEnded });
 
   return {
     token,
@@ -64,61 +61,65 @@ export async function login(username: string, password: string, browserStationId
       areaId: user.areaId ?? null,
       stationId: user.stationId ?? null,
     },
+    previousSessionEnded,
   };
 }
 
 export async function refreshToken(oldRefreshToken: string): Promise<{ token: string; refreshToken: string }> {
+  let decoded: JwtPayload;
   try {
-    const decoded = jwt.verify(oldRefreshToken, env.jwtSecret) as JwtPayload;
-
-    // Verify user still exists and is active
-    const user = await db.query.users.findFirst({
-      where: eq(users.id, decoded.userId),
-    });
-
-    if (!user || !user.active) {
-      throw new UnauthorizedError('User no longer active');
-    }
-
-    const payload: JwtPayload = {
-      userId: user.id,
-      username: user.username,
-      role: user.role as UserRole,
-      areaId: user.areaId ?? null,
-      stationId: user.stationId ?? null,
-    };
-
-    // Display and dispenser devices stay open 24h — JWT must not expire quickly (set to 10 years).
-    const tokenExpiry = (user.role === 'display' || user.role === 'dispenser')
-      ? '3650d' as StringValue                  // 10 years — long-lived/never-expire for always-on devices
-      : env.jwtExpiresIn as StringValue;          // 15m — short-lived for interactive users
-
-    const token = jwt.sign(payload, env.jwtSecret, { expiresIn: tokenExpiry });
-    const refreshToken = jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtRefreshExpiresIn as StringValue });
-
-    return { token, refreshToken };
+    decoded = jwt.verify(oldRefreshToken, env.jwtSecret) as JwtPayload;
   } catch {
     throw new UnauthorizedError('Invalid refresh token');
   }
+
+  // Verify user still exists, is active and the session was not ended server-side
+  const user = await db.query.users.findFirst({
+    where: eq(users.id, decoded.userId),
+  });
+
+  if (!user || !user.active) {
+    throw new UnauthorizedError('User no longer active');
+  }
+
+  if ((decoded.sv ?? 0) !== user.sessionVersion) {
+    throw new UnauthorizedError('Sessão terminada', 'SESSION_ENDED');
+  }
+
+  return signTokens(user);
 }
 
-export async function generateTokens(user: any): Promise<{ token: string; refreshToken: string }> {
+type TokenUser = Pick<User, 'id' | 'username' | 'role' | 'areaId' | 'stationId'> & { sessionVersion?: number };
+
+function signTokens(user: TokenUser): { token: string; refreshToken: string } {
   const payload: JwtPayload = {
     userId: user.id,
     username: user.username,
     role: user.role as UserRole,
     areaId: user.areaId ?? null,
     stationId: user.stationId ?? null,
+    sv: user.sessionVersion ?? 0,
   };
 
+  // Display and dispenser devices stay open 24h — JWT must not expire quickly (set to 10 years).
+  // Other roles (reception, admin, root) get short-lived tokens with refresh.
   const tokenExpiry = (user.role === 'display' || user.role === 'dispenser')
-    ? '3650d' as StringValue
-    : env.jwtExpiresIn as StringValue;
+    ? '3650d' as StringValue                    // 10 years — long-lived/never-expire for always-on devices
+    : env.jwtExpiresIn as StringValue;          // 15m — short-lived for interactive users
 
   const token = jwt.sign(payload, env.jwtSecret, { expiresIn: tokenExpiry });
   const refreshToken = jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtRefreshExpiresIn as StringValue });
 
   return { token, refreshToken };
+}
+
+// Re-issues tokens from the current database state (e.g. after the active station changes).
+export async function generateTokens(user: { id: number }): Promise<{ token: string; refreshToken: string }> {
+  const fresh = await db.query.users.findFirst({ where: eq(users.id, user.id) });
+  if (!fresh || !fresh.active) {
+    throw new UnauthorizedError('User no longer active');
+  }
+  return signTokens(fresh);
 }
 
 export async function hashPassword(password: string): Promise<string> {

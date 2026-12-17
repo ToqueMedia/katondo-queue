@@ -2,7 +2,7 @@
 
 import { eq, and, sql, inArray, asc, or } from 'drizzle-orm';
 import { db } from '../db/connection.js';
-import { tickets, dailySequences, services, stations, stationServices } from '../db/schema.js';
+import { tickets, dailySequences, services, stations, stationServices, users } from '../db/schema.js';
 import { formatTicketNumber } from '../utils/ticket-format.js';
 import { getToday } from '../utils/date.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
@@ -134,6 +134,19 @@ export async function callNext(areaId: number, stationId: number, userId: number
   const today = getToday();
 
   return await db.transaction(async (tx) => {
+    // Lock the operator row and confirm the station is still theirs in the database (the JWT
+    // claim can be stale). endReceptionSession takes the same lock, so a station released at
+    // this moment (logout, idle timeout, takeover, administrator) never receives a call.
+    const [operator] = await tx
+      .select({ stationId: users.stationId })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for('update');
+
+    if (!operator || operator.stationId !== stationId) {
+      throw new ForbiddenError('Este posto já não está atribuído à sua sessão. Seleccione o posto novamente.');
+    }
+
     // Validate station/operator has no active ticket (called or in_service)
     const activeCalled = await tx.query.tickets.findFirst({
       where: and(

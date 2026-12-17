@@ -11,10 +11,12 @@ import { listUsers } from '../../api/users';
 import { listServices } from '../../api/services';
 import { useNotificationStore } from '../../store/notification-store';
 import { AdminPageHeader, AdminTableCard } from '../../components/admin/admin-page';
+import { StatusFilter, StatusEmpty, StatusBadge, StatusToggleButton, filterByStatus, countByStatus, type StatusFilterValue } from '../../components/admin/status-filter';
 import type { StationRow, AreaRow, UserRow, ServiceRow } from '../../types';
 
 export default function StationManagement() {
   const [stations, setStations] = useState<StationRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('active');
   const [areas, setAreas] = useState<AreaRow[]>([]);
   const [receptionists, setReceptionists] = useState<UserRow[]>([]);
   const [services, setServices] = useState<ServiceRow[]>([]);
@@ -79,6 +81,16 @@ export default function StationManagement() {
     } finally { setSaving(false); }
   };
 
+  const handleToggle = async (st: StationRow) => {
+    try {
+      await updateStation(st.id, { active: !st.active });
+      notify.addNotification({ type: 'success', title: `Estação ${st.active ? 'desactivada' : 'reactivada'}` });
+      loadData();
+    } catch (err: any) {
+      notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro ao actualizar' });
+    }
+  };
+
   const handleDeleteClick = (st: StationRow) => {
     setDeleteTarget(st);
     setDeleteDialogOpen(true);
@@ -127,6 +139,11 @@ export default function StationManagement() {
       {loading ? <Text>Carregando...</Text> : stations.length === 0 ? (
         <Text color="gray.500">Nenhuma estação — clique + para adicionar.</Text>
       ) : (
+        <VStack gap={3} align="stretch">
+          <StatusFilter value={statusFilter} onChange={setStatusFilter} counts={countByStatus(stations)} />
+          {filterByStatus(stations, statusFilter).length === 0 ? (
+            <AdminTableCard><StatusEmpty status={statusFilter} /></AdminTableCard>
+          ) : (
         <AdminTableCard>
         <Table.Root>
           <Table.Header>
@@ -137,12 +154,13 @@ export default function StationManagement() {
               <Table.ColumnHeader>Recepcionista</Table.ColumnHeader>
               <Table.ColumnHeader>Chamadas Máx.</Table.ColumnHeader>
               <Table.ColumnHeader>Serviços</Table.ColumnHeader>
+              <Table.ColumnHeader>Estado</Table.ColumnHeader>
               <Table.ColumnHeader textAlign="right">Acções</Table.ColumnHeader>
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {stations.map((st) => (
-              <Table.Row key={st.id}>
+            {filterByStatus(stations, statusFilter).map((st) => (
+              <Table.Row key={st.id} opacity={st.active ? 1 : 0.7} bg={st.active ? undefined : 'gray.50'}>
                 <Table.Cell fontWeight="medium">{st.name}</Table.Cell>
                 <Table.Cell color="gray.600" fontSize="sm">{st.description || '—'}</Table.Cell>
                 <Table.Cell>{areaName(st.areaId)}</Table.Cell>
@@ -153,9 +171,11 @@ export default function StationManagement() {
                     {st.serviceIds?.length || 0} serviço(s)
                   </Badge>
                 </Table.Cell>
+                <Table.Cell><StatusBadge active={st.active} feminine /></Table.Cell>
                 <Table.Cell>
                   <Flex gap={1} justify="flex-end" wrap="wrap">
                     <Button size="sm" variant="ghost" onClick={() => openEdit(st)}>Editar</Button>
+                    <StatusToggleButton active={st.active} onClick={() => handleToggle(st)} />
                     <Button size="sm" variant="ghost" colorPalette="red" onClick={() => handleDeleteClick(st)}>Eliminar</Button>
                   </Flex>
                 </Table.Cell>
@@ -164,6 +184,8 @@ export default function StationManagement() {
           </Table.Body>
         </Table.Root>
         </AdminTableCard>
+          )}
+        </VStack>
       )}
 
       <Dialog.Root open={createOpen} onOpenChange={(e: { open: boolean }) => setCreateOpen(e.open)}>
@@ -193,7 +215,7 @@ export default function StationManagement() {
                       <NativeSelect.Root>
                         <NativeSelect.Field value={form.receptionUserId} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, receptionUserId: e.target.value }))}>
                           <option value="">Nenhum</option>
-                          {receptionists.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
+                          {receptionists.filter(u => u.active || String(u.id) === form.receptionUserId).map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
                         </NativeSelect.Field>
                       </NativeSelect.Root>
                     </Field.Root>
@@ -236,7 +258,7 @@ export default function StationManagement() {
                       <NativeSelect.Root>
                         <NativeSelect.Field value={form.receptionUserId} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setForm(f => ({ ...f, receptionUserId: e.target.value }))}>
                           <option value="">Nenhum</option>
-                          {receptionists.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
+                          {receptionists.filter(u => u.active || String(u.id) === form.receptionUserId).map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
                         </NativeSelect.Field>
                       </NativeSelect.Root>
                     </Field.Root>

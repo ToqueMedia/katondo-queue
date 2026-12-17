@@ -1,13 +1,14 @@
 // Management — Advertisement Management page
 
 import { useRef, useState, useEffect } from 'react';
-import { Heading, Text, VStack, Button, Badge, Flex, HStack, Separator, Box, Dialog } from '@chakra-ui/react';
+import { Heading, Text, VStack, Button, Flex, HStack, Separator, Box, Dialog } from '@chakra-ui/react';
 import { Table } from '@chakra-ui/react';
 import { Field, Input, Textarea } from '@chakra-ui/react';
 import { NativeSelect } from '@chakra-ui/react';
 import { listAds, createAd, updateAd, deleteAd } from '../../api/advertisements';
 import { listAreas } from '../../api/areas';
 import { useNotificationStore } from '../../store/notification-store';
+import { StatusFilter, StatusEmpty, StatusBadge, StatusToggleButton, filterByStatus, countByStatus, type StatusFilterValue } from '../../components/admin/status-filter';
 import type { AdvertisementRow, AreaRow, AdContentType } from '../../types';
 
 const CONTENT_TYPES: { value: AdContentType; label: string }[] = [
@@ -20,6 +21,7 @@ const DURATION_OPTIONS = Array.from({ length: 51 }, (_, i) => i + 10);
 
 export default function AdManagement() {
   const [ads, setAds] = useState<AdvertisementRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('active');
   const [areas, setAreas] = useState<AreaRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -151,7 +153,7 @@ export default function AdManagement() {
   const handleToggle = async (ad: AdvertisementRow) => {
     try {
       await updateAd(ad.id, { active: !ad.active });
-      notify.addNotification({ type: 'success', title: 'Estado actualizado' });
+      notify.addNotification({ type: 'success', title: `Anúncio ${ad.active ? 'desactivado' : 'reactivado'}` });
       loadData();
     } catch (err: any) {
       notify.addNotification({ type: 'error', title: err.response?.data?.error || 'Erro' });
@@ -245,6 +247,11 @@ export default function AdManagement() {
       ) : ads.length === 0 ? (
         <Text color="gray.500">Nenhum anúncio — clique + para adicionar.</Text>
       ) : (
+        <VStack gap={3} align="stretch">
+          <StatusFilter value={statusFilter} onChange={setStatusFilter} counts={countByStatus(ads)} />
+          {filterByStatus(ads, statusFilter).length === 0 ? (
+            <StatusEmpty status={statusFilter} />
+          ) : (
         <Table.Root>
           <Table.Header>
             <Table.Row>
@@ -257,23 +264,21 @@ export default function AdManagement() {
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {ads.map((ad) => (
-              <Table.Row key={ad.id}>
+            {filterByStatus(ads, statusFilter).map((ad) => (
+              <Table.Row key={ad.id} opacity={ad.active ? 1 : 0.7} bg={ad.active ? undefined : 'gray.50'}>
                 <Table.Cell fontWeight="medium">{ad.title}</Table.Cell>
                 <Table.Cell>{ad.contentType}</Table.Cell>
                 <Table.Cell>{areaName(ad.areaId)}</Table.Cell>
                 <Table.Cell>{ad.durationSeconds}s</Table.Cell>
                 <Table.Cell>
-                  <Badge colorPalette={ad.active ? 'green' : 'red'}>{ad.active ? 'Activo' : 'Inactivo'}</Badge>
+                  <StatusBadge active={ad.active} />
                 </Table.Cell>
                 <Table.Cell>
                   <HStack gap={1}>
                     <Button size="sm" variant="ghost" onClick={() => openEdit(ad)}>
                       Editar
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleToggle(ad)}>
-                      {ad.active ? 'Desactivar' : 'Activar'}
-                    </Button>
+                    <StatusToggleButton active={ad.active} onClick={() => handleToggle(ad)} />
                     <Button size="sm" variant="ghost" colorPalette="red" onClick={() => handleDeleteClick(ad)}>
                       Eliminar
                     </Button>
@@ -283,6 +288,8 @@ export default function AdManagement() {
             ))}
           </Table.Body>
         </Table.Root>
+          )}
+        </VStack>
       )}
 
       <Dialog.Root open={createOpen} onOpenChange={(e: { open: boolean }) => setCreateOpen(e.open)}>

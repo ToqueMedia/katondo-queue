@@ -26,6 +26,7 @@ import settingsRoutes from './routes/settings.js';
 import backupRoutes from './routes/backup.js';
 import { setupSocketHandlers } from './socket/handler.js';
 import { startDailyResetCron, checkAndRunMissedReset } from './services/daily-reset.service.js';
+import { startIdleSessionCron } from './services/idle-session.service.js';
 
 // Validate environment variables
 validateEnv();
@@ -128,6 +129,9 @@ httpServer.listen(PORT, () => {
 
   // Start daily reset cron (00:00)
   startDailyResetCron();
+
+  // Reception idle logout check (every minute)
+  startIdleSessionCron(io);
 
   // Check if server was down at midnight and run missed reset
   checkAndRunMissedReset().catch((err) => {
