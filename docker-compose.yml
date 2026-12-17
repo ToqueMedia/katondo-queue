@@ -1,3 +1,11 @@
+# Rotação de logs: cada contentor guarda no máximo 3 ficheiros de 50 MB.
+# Sem isto, os logs json-file crescem sem limite e enchem o disco.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
 services:
 
   # ─── Database ───────────────────────────────────────────────
@@ -24,6 +32,7 @@ services:
       - katondo-net
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
     # Prevent container from loading external network access
     dns: ["8.8.8.8", "8.8.4.4"]
 
@@ -62,6 +71,7 @@ services:
       - katondo-net
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   # ─── Reverse Proxy (Nginx) ────────────────────────────────────
   nginx:
@@ -85,6 +95,7 @@ services:
       - katondo-net
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
 volumes:
   mysql_data:
