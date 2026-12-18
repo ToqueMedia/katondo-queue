@@ -10,6 +10,9 @@ export const env = {
   dbUser: process.env.DB_USER || 'root',
   dbPassword: process.env.DB_PASSWORD || 'root',
   dbName: process.env.DB_NAME || 'katondo_queue',
+  // Connect to MySQL over TLS. Required in Docker: MySQL 8 (caching_sha2_password)
+  // refuses the first non-TLS login after every restart until its auth cache is warm.
+  dbSsl: process.env.DB_SSL === 'true',
   jwtSecret: process.env.JWT_SECRET || 'change-this-to-a-random-secret-in-production',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',

@@ -7,6 +7,7 @@ import { systemSettings } from '../db/schema.js';
 import { authMiddleware, requireRole } from '../middleware/auth.js';
 import { logger } from '../utils/logger.js';
 import mysql from 'mysql2/promise';
+import { getConnectionOptions } from '../db/connection-options.js';
 
 const router = Router();
 
@@ -61,13 +62,7 @@ router.get('/download', requireRole('admin', 'admin_manager'), async (_req, res)
     logger.info('Generating database SQL dump...', { module: 'backup' });
 
     // Get raw mysql connection to run SHOW and DESCRIBE queries
-    const conn = await mysql.createConnection({
-      host: process.env.DB_HOST || 'localhost',
-      port: parseInt(process.env.DB_PORT || '3306', 10),
-      user: process.env.DB_USER || 'root',
-      password: process.env.DB_PASSWORD || 'root',
-      database: process.env.DB_NAME || 'katondo_queue',
-    });
+    const conn = await mysql.createConnection(getConnectionOptions());
 
     const [tablesList]: any = await conn.query('SHOW TABLES');
     const dbName = process.env.DB_NAME || 'katondo_queue';

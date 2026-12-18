@@ -54,6 +54,7 @@ services:
       DB_USER: root
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
       DB_NAME: ${MYSQL_DATABASE:-katondo_queue}
+      DB_SSL: "true"
       JWT_SECRET: ${JWT_SECRET:?required}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
